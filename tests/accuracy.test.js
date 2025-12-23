@@ -447,6 +447,74 @@ describe('Gene Keys Calculations', () => {
   });
 });
 
+describe('Human Design - Invented Charts Checked Against Swiss Ephemeris', () => {
+  test('Test Person A - Manifesting Generator 1/3 (invented birth, checked against Swiss Ephemeris)', () => {
+    // July 7, 1977, 07:07 PDT, Los Angeles, CA. Not a real person.
+    // Gates and lines: Swiss Ephemeris 2.10.03 (SE1 files, true node), Design at 88° of solar arc.
+    const result = calculateHumanDesign('1977-07-07', 7 + 7/60, -7);
+
+    assert.strictEqual(result.type.name, 'Manifesting Generator', 'Type should be Manifesting Generator');
+    assert.strictEqual(result.authority.name, 'Sacral Authority', 'Authority should be Sacral');
+    assert.strictEqual(result.profile.numbers, '1/3', 'Profile should be 1/3');
+
+    // Personality gates (Black)
+    assert.strictEqual(result.gates.personality.sun.gate, 53, 'Personality Sun should be gate 53');
+    assert.strictEqual(result.gates.personality.sun.line, 1, 'Personality Sun should be line 1');
+    assert.strictEqual(result.gates.personality.earth.gate, 54, 'Personality Earth should be gate 54');
+    assert.strictEqual(result.gates.personality.moon.gate, 17, 'Personality Moon should be gate 17');
+    assert.strictEqual(result.gates.personality.northNode.gate, 57, 'Personality North Node should be gate 57');
+
+    // Design gates (Red) - these were previously broken
+    assert.strictEqual(result.gates.design.sun.gate, 51, 'Design Sun should be gate 51');
+    assert.strictEqual(result.gates.design.sun.line, 3, 'Design Sun should be line 3');
+    assert.strictEqual(result.gates.design.earth.gate, 57, 'Design Earth should be gate 57');
+    assert.strictEqual(result.gates.design.northNode.gate, 32, 'Design North Node should be gate 32');
+    assert.strictEqual(result.gates.design.mercury.gate, 27, 'Design Mercury should be gate 27');
+    assert.strictEqual(result.gates.design.venus.gate, 51, 'Design Venus should be gate 51');
+    assert.strictEqual(result.gates.design.mars.gate, 63, 'Design Mars should be gate 63');
+    assert.strictEqual(result.gates.design.jupiter.gate, 20, 'Design Jupiter should be gate 20');
+
+    // Incarnation Cross
+    assert.ok(
+      result.incarnationCross.fullName.includes('Penetration'),
+      'Cross should be Right Angle Cross of Penetration'
+    );
+  });
+
+  test('Test Person B - Manifestor 5/1 (invented birth, checked against Swiss Ephemeris)', () => {
+    // June 6, 1966, 06:06 EDT, New York, NY. Not a real person.
+    // Gates and lines: Swiss Ephemeris 2.10.03 (SE1 files, true node), Design at 88° of solar arc.
+    const result = calculateHumanDesign('1966-06-06', 6 + 6/60, -4);
+
+    assert.strictEqual(result.type.name, 'Manifestor', 'Type should be Manifestor');
+    assert.strictEqual(result.authority.name, 'Emotional Authority', 'Authority should be Emotional');
+    assert.strictEqual(result.profile.numbers, '5/1', 'Profile should be 5/1');
+
+    // Personality gates (Black)
+    assert.strictEqual(result.gates.personality.sun.gate, 35, 'Personality Sun should be gate 35');
+    assert.strictEqual(result.gates.personality.sun.line, 5, 'Personality Sun should be line 5');
+    assert.strictEqual(result.gates.personality.earth.gate, 5, 'Personality Earth should be gate 5');
+    assert.strictEqual(result.gates.personality.northNode.gate, 8, 'Personality North Node should be gate 8');
+    assert.strictEqual(result.gates.personality.southNode.gate, 14, 'Personality South Node should be gate 14');
+
+    // Design gates (Red) - critical accuracy checks
+    assert.strictEqual(result.gates.design.sun.gate, 22, 'Design Sun should be gate 22');
+    assert.strictEqual(result.gates.design.sun.line, 1, 'Design Sun should be line 1');
+    assert.strictEqual(result.gates.design.earth.gate, 47, 'Design Earth should be gate 47');
+    assert.strictEqual(result.gates.design.moon.gate, 18, 'Design Moon should be gate 18');
+    assert.strictEqual(result.gates.design.moon.line, 1, 'Design Moon should be line 1');
+    assert.strictEqual(result.gates.design.northNode.gate, 8, 'Design North Node should be gate 8');
+    assert.strictEqual(result.gates.design.northNode.line, 4, 'Design North Node should be line 4');
+    assert.strictEqual(result.gates.design.southNode.gate, 14, 'Design South Node should be gate 14');
+
+    // Incarnation Cross
+    assert.ok(
+      result.incarnationCross.fullName.includes('Separation'),
+      'Cross should be Left Angle Cross of Separation'
+    );
+  });
+});
+
 describe('Design Date Calculation (88° Solar Arc)', () => {
   test('Design date is approximately 88 days before birth', () => {
     const hd = calculateHumanDesign('2000-06-15', 12, 0);
