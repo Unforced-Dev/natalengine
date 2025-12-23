@@ -479,6 +479,16 @@ describe('Human Design - Invented Charts Checked Against Swiss Ephemeris', () =>
       result.incarnationCross.fullName.includes('Penetration'),
       'Cross should be Right Angle Cross of Penetration'
     );
+
+    // Defined Centers
+    assert.deepStrictEqual([...result.centers.definedNames].sort(), ['ajna', 'root', 'sacral', 'spleen', 'throat'],
+      'Should have exactly these 5 defined centers');
+
+    // Channels
+    const channelPairs = result.channels.map(c => [...c.gates].sort((a,b) => a-b).join('-')).sort();
+    for (const pair of ['17-62', '20-57', '32-54', '42-53']) {
+      assert.ok(channelPairs.includes(pair), `Should have channel ${pair}`);
+    }
   });
 
   test('Test Person B - Manifestor 5/1 (invented birth, checked against Swiss Ephemeris)', () => {
@@ -512,6 +522,14 @@ describe('Human Design - Invented Charts Checked Against Swiss Ephemeris', () =>
       result.incarnationCross.fullName.includes('Separation'),
       'Cross should be Left Angle Cross of Separation'
     );
+
+    // Defined Centers
+    assert.deepStrictEqual([...result.centers.definedNames].sort(), ['ajna', 'head', 'solar', 'throat'],
+      'Should have exactly these 4 defined centers');
+
+    // Channels
+    const channelPairs = result.channels.map(c => [...c.gates].sort((a,b) => a-b).join('-')).sort();
+    assert.deepStrictEqual(channelPairs, ['12-22', '47-64'], 'Should have exactly these 2 channels');
   });
 });
 
