@@ -2,10 +2,10 @@
  * NatalEngine - Birth Chart Calculator
  *
  * A comprehensive library for calculating Western Astrology, Human Design,
- * and Gene Keys charts with astronomical precision.
+ * Gene Keys, and Vedic (Jyotish) astrology charts with astronomical precision.
  *
  * @example
- * import { calculateAstrology, calculateHumanDesign, calculateGeneKeys } from 'natalengine';
+ * import { calculateAstrology, calculateHumanDesign, calculateGeneKeys, calculateVedic } from 'natalengine';
  *
  * const astro = calculateAstrology('1990-06-15', 14.5, -5, 40.7128, -74.0060);
  * console.log(astro.bigThree); // "Gemini Sun, Pisces Moon, Scorpio Rising"
@@ -16,6 +16,9 @@
  * const gk = calculateGeneKeys(hd);
  * console.log(gk.activationSequence.lifeWork.gift); // "Discrimination"
  *
+ * const vedic = calculateVedic('1990-06-15', 14.5, -5, 40.7128, -74.0060);
+ * console.log(vedic.moonSign.summary); // "Moon in Simha (Leo), Purva Phalguni Nakshatra"
+ *
  * // Compatibility analysis
  * import { compareAstrology, compareHumanDesign, compareGeneKeys } from 'natalengine';
  * const synastry = compareAstrology(astroA, astroB);
@@ -25,6 +28,7 @@
 // Main calculators
 export { default as calculateAstrology } from './calculators/astrology.js';
 export { default as calculateHumanDesign, calculateGeneKeys } from './calculators/humandesign.js';
+export { default as calculateVedic } from './calculators/vedic.js';
 
 // Compatibility calculators
 export {
@@ -59,6 +63,17 @@ export {
   PROFILES,
   AUTHORITIES
 } from './calculators/humandesign.js';
+
+// Vedic astrology data and functions
+export {
+  RASHIS,
+  NAKSHATRAS,
+  DASHA_ORDER,
+  DASHA_YEARS,
+  calculateLahiriAyanamsa,
+  getNakshatra,
+  getRashi
+} from './calculators/vedic.js';
 
 // Utility functions
 export { parseDateComponents, daysBetween } from './calculators/utils.js';
