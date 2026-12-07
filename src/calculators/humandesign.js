@@ -643,13 +643,17 @@ export function calculateHumanDesign(birthDate, birthHour = 12, timezone = 0, op
  * Determine definition type using graph connectivity analysis
  * Counts the number of connected components among defined centers
  */
-function determineDefinitionType(channels, definedCenters) {
-  if (definedCenters.size === 0) return 'No Definition';
-  if (channels.length === 0) return 'No Definition';
+export function determineDefinitionType(channels, definedCenters) {
+  if (!channels || channels.length === 0) return 'No Definition';
+
+  const centers = definedCenters
+    ? new Set(definedCenters)
+    : new Set(channels.flatMap(ch => ch.centers));
+  if (centers.size === 0) return 'No Definition';
 
   // Build adjacency graph
   const adj = new Map();
-  for (const c of definedCenters) adj.set(c, new Set());
+  for (const c of centers) adj.set(c, new Set());
   channels.forEach(ch => {
     const [c1, c2] = ch.centers;
     if (adj.has(c1) && adj.has(c2)) {
@@ -661,7 +665,7 @@ function determineDefinitionType(channels, definedCenters) {
   // Count connected components via BFS
   const visited = new Set();
   let components = 0;
-  for (const center of definedCenters) {
+  for (const center of centers) {
     if (visited.has(center)) continue;
     components++;
     const queue = [center];

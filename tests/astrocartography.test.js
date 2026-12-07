@@ -420,3 +420,26 @@ describe('Astro Cartography - Performance', () => {
 });
 
 console.log('Running astro cartography tests...\n');
+
+describe('Astro Cartography - same frame as natal angles', async () => {
+  const { calculateMidheaven, calculateAscendant } = await import('../src/calculators/astronomy.js');
+  test('at each MC line longitude the natal MC equals the planet (1900 and 2040 births)', () => {
+    for (const date of ['1900-03-01', '2040-10-01']) {
+      const acg = calculateAstroCartography(date, 6, 0);
+      const jd = acg.birthInfo.julianDay;
+      for (const line of acg.lines.filter(l => l.angle === 'MC')) {
+        const mc = calculateMidheaven(jd, line.longitude);
+        let d = Math.abs(mc - acg.positions[line.planet].longitude) % 360;
+        if (d > 180) d = 360 - d;
+        assert.ok(d * 3600 < 1, `${date} ${line.planet} MC line off by ${(d * 3600).toFixed(1)}"`);
+      }
+      // ASC curve points: the natal Ascendant there equals the planet
+      const asc = acg.lines.find(l => l.planet === 'sun' && l.angle === 'ASC');
+      for (const pt of asc.points.filter(p => Math.abs(p.lat) < 60)) {
+        let d = Math.abs(calculateAscendant(jd, pt.lat, pt.lon) - acg.positions.sun.longitude) % 360;
+        if (d > 180) d = 360 - d;
+        assert.ok(d * 3600 < 1, `${date} Sun ASC point ${JSON.stringify(pt)} off by ${(d * 3600).toFixed(1)}"`);
+      }
+    }
+  });
+});

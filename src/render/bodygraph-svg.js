@@ -15,7 +15,7 @@
  * every center carries `data-center`.
  */
 
-import { GATE_PATHS, CENTER_SHAPES, GATE_CIRCLE_POSITIONS } from '../data/bodygraph-svg-data.js';
+import { GATE_PATHS, INTEGRATION_BRIDGE_PATHS, CENTER_SHAPES, GATE_CIRCLE_POSITIONS } from '../data/bodygraph-svg-data.js';
 
 const VIEW_W = 851.41;
 const VIEW_H = 1309.4;
@@ -111,13 +111,13 @@ export function renderBodygraphSVG(chart, opts = {}) {
   const { personality, design, active } = activationMaps(chart);
   const definedCenters = new Set(chart.centers?.definedNames || []);
 
-  const gateFill = (g) => {
-    const p = personality.has(g), d = design.has(g);
+  const sideFill = (p, d) => {
     if (p && d) return `url(#${idp}stripe-both)`;
     if (p) return theme.personality;
     if (d) return theme.design;
     return theme.inactive;
   };
+  const gateFill = (g) => sideFill(personality.has(g), design.has(g));
 
   const colW = planetColumns ? 150 : 0;
   const pad = 16;
@@ -137,10 +137,34 @@ export function renderBodygraphSVG(chart, opts = {}) {
 
   // Channel half-paths (one per gate — hanging gates render naturally)
   parts.push('<g data-layer="paths">');
-  for (const [gateStr, d] of Object.entries(GATE_PATHS)) {
-    const g = parseInt(gateStr);
-    parts.push(`<path d="${d}" fill="${gateFill(g)}" opacity="${active.has(g) ? 1 : 0.4}" data-gate="${g}"/>`);
+  // Inactive paths first, active on top, so a faded path never veils an
+  // active one where they overlap (e.g. inactive 20 over active 10 at the elbow)
+  const gateEntries = Object.entries(GATE_PATHS).map(([gateStr, d]) => [parseInt(gateStr), d]);
+  for (const wantActive of [false, true]) {
+    for (const [g, d] of gateEntries) {
+      if (active.has(g) !== wantActive) continue;
+      parts.push(`<path d="${d}" fill="${gateFill(g)}" opacity="${wantActive ? 1 : 0.4}" data-gate="${g}"/>`);
+    }
   }
+
+  // Shared Integration bridge connecting the 10/20 junction to the 34/57 junction
+  // Active whenever a cross-junction Integration channel (10-34, 10-57, 20-34, 20-57) is defined
+  const bridgeActive = (active.has(10) || active.has(20)) && (active.has(34) || active.has(57));
+  const upperBridgeD = bridgeActive && active.has(10) && !active.has(20)
+    ? INTEGRATION_BRIDGE_PATHS.upperWith10Elbow
+    : INTEGRATION_BRIDGE_PATHS.upper;
+  const lowerBridgeD = bridgeActive && active.has(34) && !active.has(57)
+    ? INTEGRATION_BRIDGE_PATHS.lowerWith34Elbow
+    : INTEGRATION_BRIDGE_PATHS.lower;
+  const upperBridgeFill = bridgeActive
+    ? sideFill(personality.has(10) || personality.has(20), design.has(10) || design.has(20))
+    : theme.inactive;
+  const lowerBridgeFill = bridgeActive
+    ? sideFill(personality.has(34) || personality.has(57), design.has(34) || design.has(57))
+    : theme.inactive;
+  const bridgeOpacity = bridgeActive ? 1 : 0.4;
+  parts.push(`<path d="${upperBridgeD}" fill="${upperBridgeFill}" opacity="${bridgeOpacity}" data-channel-bridge="integration-upper"/>`);
+  parts.push(`<path d="${lowerBridgeD}" fill="${lowerBridgeFill}" opacity="${bridgeOpacity}" data-channel-bridge="integration-lower"/>`);
   parts.push('</g>');
 
   // Centers

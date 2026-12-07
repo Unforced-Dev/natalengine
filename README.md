@@ -42,17 +42,18 @@ console.log(gk.activationSequence.lifeWork.siddhi); // "Purity"
 
 ## API
 
-### calculateAstrology(birthDate, birthHour, timezone, latitude?, longitude?)
+### calculateAstrology(birthDate, birthHour, timezone, latitude?, longitude?, options?)
 
-Returns Western natal chart data.
+Returns Western natal chart data, including Whole Sign or Placidus house cusps and planet-in-house placements when location is provided.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | birthDate | string | `YYYY-MM-DD` format |
 | birthHour | number | Decimal hours (14.5 = 2:30 PM) |
 | timezone | number | UTC offset (-5 for EST) |
-| latitude | number | Optional. Required for accurate Rising sign |
-| longitude | number | Optional. Required for accurate Rising sign |
+| latitude | number | Optional. Required for accurate Rising sign & houses |
+| longitude | number | Optional. Required for accurate Rising sign & houses |
+| options | object | Optional `{ houseSystem: 'whole-sign' \| 'placidus' }` (defaults to `'whole-sign'`; polar latitudes fall back cleanly to `'whole-sign'` with `fallbackReason: 'polar-latitude'`, or `'no-convergence'` if the solver ever fails) |
 
 **Returns:**
 
@@ -76,6 +77,14 @@ Returns Western natal chart data.
     south: { sign, degree, longitude }
   },
   midheaven: { sign, degree, longitude },
+  houses: {
+    system: "whole-sign" | "placidus",
+    ascendant: { longitude, sign, degree },
+    midheaven: { longitude, sign, degree },
+    descendant: { longitude, sign, degree },
+    imumCoeli: { longitude, sign, degree },
+    cusps: [{ house: 1, longitude, sign, degree }, /* ... 12 items */]
+  },
   aspects: [
     { planet1, planet2, aspect, orb, applying }
   ],
@@ -104,7 +113,7 @@ features or re-derive anything.
   type: { name, strategy, authority, notSelf, signature },
   authority: { name, description },
   profile: { numbers, name, theme },
-  definition: "Single Definition" | "Split Definition" | "Triple Split" | "Quadruple Split",
+  definition: "No Definition" | "Single Definition" | "Split Definition" | "Triple Split Definition" | "Quadruple Split Definition",
   incarnationCross: { name, gates, theme },
   centers: {
     defined: [{ name, theme, biological }],
@@ -185,6 +194,30 @@ const offset = resolveUtcOffset('1944-06-15', '12:00', 'Europe/London');
 const hd = calculateHumanDesign('1944-06-15', 12, offset);
 ```
 
+### Multi-System Woven Profile & Astrological Transits (1.7.0+)
+
+```javascript
+import {
+  calculateFullProfile,
+  calculateAstrology,
+  calculateAstrologyTransits,
+  calculateHouses,
+  getHouseForLongitude
+} from 'natalengine';
+
+// Unified woven profile across Human Design, Gene Keys, Tropical, Sidereal, Astrocartography
+const profile = calculateFullProfile('1961-08-04', 19.4, -10, 21.3069, -157.8583, {
+  houseSystem: 'placidus'
+});
+console.log(profile.woven.summary);
+console.log(profile.woven.planets.sun);
+
+// Western astrological transits (Tropical + optional Lahiri Sidereal)
+const natal = calculateAstrology('1961-08-04', 19.4, -10, 21.3069, -157.8583, { houseSystem: 'whole-sign' });
+const transits = calculateAstrologyTransits(natal, '2026-08-04', 0, { includeSidereal: true });
+console.log(transits.aspects[0]);
+```
+
 ### Human Design extras
 
 ```javascript
@@ -221,10 +254,17 @@ Then ask Claude:
 
 | Tool | Description |
 |------|-------------|
-| `calculate_natal_chart` | Complete profile (all 3 systems) |
-| `calculate_astrology` | Western natal chart |
+| `calculate_full_profile` | Unified woven multi-system profile (HD, Gene Keys, Tropical, Sidereal, Astrocartography) |
+| `calculate_natal_chart` | Complete profile (Western, Vedic, Human Design, Gene Keys) |
+| `calculate_astrology` | Western natal chart with Whole Sign or Placidus houses |
+| `calculate_astrology_transits` | Tropical (+ optional Sidereal) transit aspects, orbs, exactness, applying/separating, transit houses |
+| `calculate_vedic` | Sidereal / Vedic (Jyotish) chart with Lahiri ayanamsa, Nakshatras, Vimshottari Dasha |
 | `calculate_human_design` | Human Design chart |
 | `calculate_gene_keys` | Gene Keys profile |
+| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (zodiac-invariant) |
+| `get_location_astro_report` | Active astrocartography lines & parans for a specific place |
+| `calculate_hd_transits` | Human Design gate/channel transit overlay |
+| `analyze_team` | Human Design Penta / group analysis |
 | `get_planetary_positions` | Raw planetary longitudes |
 
 ## Accuracy

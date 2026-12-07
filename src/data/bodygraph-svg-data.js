@@ -70,6 +70,21 @@ export const GATE_PATHS = {
   52: "M466.91,1114.14l.35,38-17.4.16-.36-38.49"
 };
 
+// Shared Integration bridge between the upper junction (Gates 10 & 20)
+// and the lower junction (Gates 34 & 57). Without this connector, the four
+// cross-junction Integration channels (10-34, 10-57, 20-34, 20-57) leave a
+// ~140px gap between their two gate half-paths.
+// Split perpendicular to the 20-57 diagonal into upper and lower halves so
+// channels with Personality on one end and Design on the other render both
+// colors seamlessly. The elbow variants miter the outer corner cleanly when
+// Gate 10 connects without Gate 20, or Gate 34 connects without Gate 57.
+export const INTEGRATION_BRIDGE_PATHS = {
+  upper: "M207.63,700.23L228,700.69L186.48,764.67L171.94,755.23Z",
+  upperWith10Elbow: "M217.33,685.28L223.86,685.28L228,700.69L186.48,764.67L171.94,755.23L207.63,700.23Z",
+  lower: "M171.94,755.23L186.48,764.67L147.44,824.86L133.78,814Z",
+  lowerWith34Elbow: "M171.94,755.23L186.48,764.67L147.44,824.86L133.25,833.73L124.80,827.84L133.78,814Z"
+};
+
 // Center shapes with their path data
 // These represent the 9 energy centers in Human Design
 export const CENTER_SHAPES = {
