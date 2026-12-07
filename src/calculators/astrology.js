@@ -143,7 +143,7 @@ export function calculateHouses(jd, latitude, longitude, system = 'whole-sign') 
   const c3 = solvePlacidusCusp(ramc, 150, 1 / 3, latRad, oblRad);
 
   if (c11 === null || c12 === null || c2 === null || c3 === null) {
-    return buildWholeSign('polar-latitude');
+    return buildWholeSign('no-convergence');
   }
 
   const cuspLongitudes = [
@@ -163,7 +163,7 @@ export function calculateHouses(jd, latitude, longitude, system = 'whole-sign') 
 
   // Sanity guard: ensure all 12 cusps are finite numbers
   if (cuspLongitudes.some(v => !Number.isFinite(v))) {
-    return buildWholeSign('polar-latitude');
+    return buildWholeSign('no-convergence');
   }
 
   const cusps = cuspLongitudes.map((lon, i) => ({

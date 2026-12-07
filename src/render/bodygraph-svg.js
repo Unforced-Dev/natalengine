@@ -137,9 +137,14 @@ export function renderBodygraphSVG(chart, opts = {}) {
 
   // Channel half-paths (one per gate — hanging gates render naturally)
   parts.push('<g data-layer="paths">');
-  for (const [gateStr, d] of Object.entries(GATE_PATHS)) {
-    const g = parseInt(gateStr);
-    parts.push(`<path d="${d}" fill="${gateFill(g)}" opacity="${active.has(g) ? 1 : 0.4}" data-gate="${g}"/>`);
+  // Inactive paths first, active on top, so a faded path never veils an
+  // active one where they overlap (e.g. inactive 20 over active 10 at the elbow)
+  const gateEntries = Object.entries(GATE_PATHS).map(([gateStr, d]) => [parseInt(gateStr), d]);
+  for (const wantActive of [false, true]) {
+    for (const [g, d] of gateEntries) {
+      if (active.has(g) !== wantActive) continue;
+      parts.push(`<path d="${d}" fill="${gateFill(g)}" opacity="${wantActive ? 1 : 0.4}" data-gate="${g}"/>`);
+    }
   }
 
   // Shared Integration bridge connecting the 10/20 junction to the 34/57 junction

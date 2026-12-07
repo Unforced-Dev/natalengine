@@ -7,7 +7,7 @@
  * joining every planet across all active lenses.
  */
 
-import calculateAstrology from './astrology.js';
+import calculateAstrology, { getHouseForLongitude } from './astrology.js';
 import calculateHumanDesign, { calculateGeneKeys, GENE_KEY_SPECTRUM } from './humandesign.js';
 import calculateVedic, {
   calculateLahiriAyanamsa,
@@ -17,7 +17,7 @@ import calculateVedic, {
   formatSiderealDegree
 } from './vedic.js';
 import calculateAstroCartography, { getLocationReport } from './astrocartography.js';
-import { calculateBirthPositions } from './astronomy.js';
+import { calculateBirthPositions, getZodiacSign, formatDegree } from './astronomy.js';
 import { parseDateComponents } from './utils.js';
 
 export const PROFILE_SYSTEMS = [
@@ -30,6 +30,7 @@ export const PROFILE_SYSTEMS = [
 
 export const WOVEN_PLANETS = [
   'sun',
+  'earth',
   'moon',
   'mercury',
   'venus',
@@ -68,9 +69,22 @@ function geneKeyEntry(gateActivation) {
   };
 }
 
+function earthFromSun(sunLongitude) {
+  if (sunLongitude == null) return null;
+  const longitude = (sunLongitude + 180) % 360;
+  return { sign: getZodiacSign(longitude), degree: formatDegree(longitude), longitude };
+}
+
 function getTropicalPlanetData(tropical, planet) {
   if (!tropical) return null;
   if (planet === 'sun') return tropical.sun;
+  // Earth is not an astrological body, but it is half of every HD / Gene Keys
+  // Sun-Earth pair: give it the point opposite the Sun so the row joins up.
+  if (planet === 'earth') {
+    const earth = earthFromSun(tropical.sun?.longitude);
+    if (earth && tropical.houses) earth.house = getHouseForLongitude(earth.longitude, tropical.houses.cusps);
+    return earth;
+  }
   if (planet === 'moon') return tropical.moon;
   if (planet === 'northNode') return tropical.nodes?.north ?? null;
   if (planet === 'southNode') return tropical.nodes?.south ?? null;
@@ -105,7 +119,14 @@ export function calculateFullProfile(
     location = null
   } = options || {};
 
-  const requested = new Set(Array.isArray(systems) ? systems : PROFILE_SYSTEMS);
+  if (!Array.isArray(systems) || systems.length === 0) {
+    throw new RangeError(`options.systems must be a non-empty array of: ${PROFILE_SYSTEMS.join(', ')}`);
+  }
+  const unknown = systems.filter(name => !PROFILE_SYSTEMS.includes(name));
+  if (unknown.length) {
+    throw new RangeError(`Unknown system(s) ${unknown.join(', ')}; use: ${PROFILE_SYSTEMS.join(', ')}`);
+  }
+  const requested = new Set(systems);
 
   // Resolve coordinates if passed via location object
   const lat = latitude != null ? latitude : (location && typeof location === 'object' ? location.latitude ?? null : null);
@@ -144,7 +165,7 @@ export function calculateFullProfile(
     ? getLocationReport(astrocartography, lat, lon, locationLabel)
     : null;
 
-  // If sidereal is requested without tropical, compute raw outer-planet longitudes once for Uranus/Neptune/Pluto
+  // If sidereal is requested without tropical, compute raw longitudes once for Earth and Uranus/Neptune/Pluto
   let outerTropicalPositions = null;
   let siderealAyanamsa = null;
   if (wantSidereal) {
@@ -185,10 +206,12 @@ export function calculateFullProfile(
           pada: s.nakshatra.pada
         };
       } else {
-        // Outer planets (uranus, neptune, pluto): convert tropical longitude via Lahiri ayanamsa
+        // Earth and the outer planets (no Vedic graha): convert tropical longitude via Lahiri ayanamsa
         const tropLon = tropical
           ? getTropicalPlanetData(tropical, planet)?.longitude
-          : outerTropicalPositions?.[planet]?.longitude;
+          : planet === 'earth'
+            ? earthFromSun(outerTropicalPositions?.sun?.longitude)?.longitude
+            : outerTropicalPositions?.[planet]?.longitude;
         if (tropLon != null) {
           const sidLon = tropicalToSidereal(tropLon, siderealAyanamsa);
           const rashi = getRashi(sidLon);

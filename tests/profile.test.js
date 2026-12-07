@@ -59,7 +59,7 @@ describe('calculateFullProfile — woven cross-lens consistency', () => {
   test('every planet aligns across Tropical, Sidereal, Human Design, and Gene Keys for the same birth moment', () => {
     const ayanamsa = calculateLahiriAyanamsa(profile.tropical.julianDay);
     const expectedPlanets = [
-      'sun', 'moon', 'mercury', 'venus', 'mars',
+      'sun', 'earth', 'moon', 'mercury', 'venus', 'mars',
       'jupiter', 'saturn', 'uranus', 'neptune', 'pluto',
       'northNode', 'southNode'
     ];
@@ -125,6 +125,21 @@ describe('calculateFullProfile — woven cross-lens consistency', () => {
     assert.equal(partial.meta.location, 'Honolulu, HI');
     assert.equal(partial.woven.planets.sun.sidereal, undefined);
     assert.equal(partial.woven.planets.sun.geneKey, undefined);
+  });
+
+  test('Earth row is opposite the Sun and carries the HD/Gene Keys Earth activations', () => {
+    const earth = profile.woven.planets.earth;
+    const sun = profile.woven.planets.sun;
+    assert.ok(Math.abs(((earth.tropical.longitude - sun.tropical.longitude + 360) % 360) - 180) < 1e-9);
+    assert.equal(earth.humanDesign.personality.gate, profile.humanDesign.gates.personality.earth.gate);
+    assert.equal(earth.humanDesign.design.gate, profile.humanDesign.gates.design.earth.gate);
+    assert.equal(earth.geneKey.personality.key, profile.humanDesign.gates.personality.earth.gate);
+  });
+
+  test('rejects bad systems lists instead of silently computing nothing or everything', () => {
+    for (const systems of [[], 'tropical', ['tropical', 'astro']]) {
+      assert.throws(() => calculateFullProfile('1990-06-15', 14.5, -5, null, null, { systems }), RangeError, JSON.stringify(systems));
+    }
   });
 
   test('supports gene_keys without explicitly listing human_design', () => {

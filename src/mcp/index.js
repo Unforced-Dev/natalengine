@@ -147,7 +147,11 @@ const TOOLS = [
         },
         transit_date: {
           type: "string",
-          description: "Target transit date in YYYY-MM-DD or ISO datetime format. Defaults to current time."
+          description: "Target transit date: YYYY-MM-DD (local noon), YYYY-MM-DDTHH:MM (local time), or an ISO instant with Z/±HH:MM. Defaults to now."
+        },
+        transit_timezone: {
+          type: "number",
+          description: "UTC offset in hours at the transit place and date, used for transit_date without an offset. Defaults to the birth timezone, which can be off by an hour across daylight-saving changes."
         },
         include_sidereal: {
           type: "boolean",
@@ -757,7 +761,7 @@ async function handleCalculateAstrologyTransits(args) {
   return calculateAstrologyTransits(
     natal,
     args.transit_date ?? new Date(),
-    loc.timezone,
+    args.transit_timezone ?? loc.timezone,
     { includeSidereal: !!args.include_sidereal }
   );
 }
