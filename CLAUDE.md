@@ -23,12 +23,14 @@ npm run mcp          # Start MCP server directly
 
 ```
 src/
-├── index.js              # Main exports (calculateAstrology, calculateVedic, calculateHumanDesign, calculateGeneKeys, calculateAstroCartography, calculateHDTransits, analyzePenta)
+├── index.js              # Main exports (calculateAstrology, calculateHouses, calculateVedic, calculateHumanDesign, calculateGeneKeys, calculateAstroCartography, calculateHDTransits, calculateAstrologyTransits, calculateFullProfile, analyzePenta)
 ├── main.js               # Browser UI entry point
 ├── styles.css            # UI styles with dark mode support
 ├── geocode.js            # Location autocomplete & timezone detection
 ├── calculators/
-│   ├── astrology.js      # Western natal chart calculations
+│   ├── astrology.js      # Western natal chart calculations + Whole Sign / Placidus houses
+│   ├── astrology-transits.js # Transit-to-natal aspects, orbs, applying, transit houses
+│   ├── profile.js        # calculateFullProfile: woven cross-system profile
 │   ├── vedic.js          # Vedic (Jyotish) astrology with Lahiri ayanamsa
 │   ├── humandesign.js    # Human Design chart calculations
 │   ├── astrocartography.js # Locational astrology / planetary lines on map
@@ -54,6 +56,8 @@ src/
 - Uses astronomy-engine for planetary positions (±1 arcminute accuracy)
 - Calculates: Sun, Moon, Rising, all planets, nodes, midheaven, aspects
 - Returns element/modality balance
+- Houses (`options.houseSystem`: `'whole-sign'` default or `'placidus'`) when latitude/longitude given; Placidus falls back to Whole Sign above the polar circles
+- Angles use true obliquity of date and apparent sidereal time; cusps match Swiss Ephemeris within 1″ (`tests/houses.test.js`)
 
 ### Vedic (`src/calculators/vedic.js`)
 - Sidereal zodiac using Lahiri (Chitrapaksha) ayanamsa
@@ -153,7 +157,7 @@ The project includes an MCP server for AI integration:
 }
 ```
 
-Tools: `calculate_natal_chart`, `calculate_astrology`, `calculate_vedic`, `calculate_human_design`, `calculate_gene_keys`, `get_planetary_positions`, `calculate_astro_cartography`, `get_location_astro_report`, `calculate_hd_transits`, `analyze_team`
+Tools: `calculate_natal_chart`, `calculate_astrology`, `calculate_vedic`, `calculate_human_design`, `calculate_gene_keys`, `get_planetary_positions`, `calculate_astro_cartography`, `get_location_astro_report`, `calculate_hd_transits`, `calculate_astrology_transits`, `calculate_full_profile`, `analyze_team`
 
 ## Development Notes
 

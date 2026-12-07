@@ -2,7 +2,7 @@
  * Astrological Transits tests:
  * - Planetary positions (Tropical + optional Sidereal via Lahiri)
  * - Major transit-to-natal aspects (conjunction, opposition, trine, square, sextile)
- * - Exact orb, exactness (0-1), applying/separating (+1h check)
+ * - Exact orb, exactness (0-1), applying/separating (rate of change of the orb)
  * - Transit house placement when natal houses exist
  */
 
@@ -89,6 +89,44 @@ describe('calculateAstrologyTransits', () => {
     assert.equal(res.positions.sun.transitHouse, undefined);
     for (const a of res.aspects) {
       assert.equal(a.transitHouse, undefined);
+    }
+  });
+});
+
+describe('calculateAstrologyTransits: review regressions', () => {
+  const at = '2026-03-01T12:00:00Z';
+  const moonNow = calculateAstrologyTransits(obamaNoLoc, at).positions.moon.longitude;
+  const natalAt = (lon) => ({ sun: { longitude: lon } });
+  const find = (res, aspect) => res.aspects.find(a => a.transitPlanet === 'moon' && a.natalPlanet === 'sun' && a.aspect === aspect);
+
+  test('Moon 0.1° before exact is applying, 0.1° past is separating (all aspect geometries)', () => {
+    for (const [aspect, angle] of [['conjunction', 0], ['sextile', 60], ['square', 90], ['trine', 120], ['opposition', 180]]) {
+      // Natal point placed so the Moon (moving ~0.5°/h forward) is 0.1° short of exact
+      const before = find(calculateAstrologyTransits(natalAt((moonNow - angle + 0.1 + 360) % 360), at), aspect);
+      assert.ok(before && Math.abs(before.orb - 0.1) < 0.002, `${aspect} before: ${JSON.stringify(before)}`);
+      assert.equal(before.applying, true, `${aspect} 0.1° before exact must be applying`);
+      const after = find(calculateAstrologyTransits(natalAt((moonNow - angle - 0.1 + 360) % 360), at), aspect);
+      assert.equal(after.applying, false, `${aspect} 0.1° past exact must be separating`);
+      // Other side of the zodiac: natal point ahead of the Moon by angle ± 0.1°
+      if (angle !== 0 && angle !== 180) {
+        const closing = find(calculateAstrologyTransits(natalAt((moonNow + angle + 0.1) % 360), at), aspect);
+        assert.equal(closing.applying, true, `${aspect} (natal ahead, gap closing) must be applying`);
+        const opening = find(calculateAstrologyTransits(natalAt((moonNow + angle - 0.1) % 360), at), aspect);
+        assert.equal(opening.applying, false, `${aspect} (natal ahead, gap opening) must be separating`);
+      }
+    }
+  });
+
+  test('ISO datetime without offset uses the timezone argument, not the host zone', () => {
+    const res = calculateAstrologyTransits(obama, '2026-03-01T12:00', 3);
+    assert.equal(res.transitUtc, '2026-03-01T09:00:00.000Z');
+    assert.equal(res.transitDate, '2026-03-01');
+    assert.equal(calculateAstrologyTransits(obama, '2026-03-01T12:00+02:00', -5).transitUtc, '2026-03-01T10:00:00.000Z');
+  });
+
+  test('malformed or impossible dates throw a clear RangeError', () => {
+    for (const bad of ['2026/03/01', '2026-02-31', '2026-13-01', 'tomorrow', '2026-03-01T25:00']) {
+      assert.throws(() => calculateAstrologyTransits(obama, bad), (e) => e instanceof RangeError && /Invalid transitDate/.test(e.message), bad);
     }
   });
 });

@@ -4,9 +4,9 @@
  * Computes planetary positions at a target transit moment (Tropical + optional
  * Sidereal via Lahiri ayanamsa) and finds all major transit-to-natal aspects
  * (conjunction, opposition, trine, square, sextile) with exact orb, exactness
- * (0–1), applying/separating state (via +1 hour ephemeris evaluation, which
- * naturally handles retrograde motion), and transit house placement when natal
- * houses are present.
+ * (0–1), applying/separating state (sign of the orb's rate of change from the
+ * body's signed speed, so retrograde motion is handled), and transit house
+ * placement when natal houses are present.
  */
 
 import { calculatePositionsAtUtc, localToUtcMs } from './astronomy.js';
@@ -18,7 +18,6 @@ import {
   getNakshatra,
   formatSiderealDegree
 } from './vedic.js';
-import { parseDateComponents } from './utils.js';
 
 const HOUR_MS = 3600000;
 
@@ -48,6 +47,8 @@ function signedDelta(lonAfter, lonBefore) {
   return d;
 }
 
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
 function resolveTransitInstant(transitDate, timezone, transitHour) {
   if (transitDate == null) {
     const now = Date.now();
@@ -59,16 +60,30 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
     return { utMs, dateStr: transitDate.toISOString().slice(0, 10) };
   }
   if (typeof transitDate === 'string') {
-    if (transitDate.includes('T')) {
-      const utMs = Date.parse(transitDate);
-      if (!Number.isFinite(utMs)) throw new RangeError(`Invalid transitDate string: "${transitDate}"`);
-      return { utMs, dateStr: new Date(utMs).toISOString().slice(0, 10) };
+    const m = DATE_RE.exec(transitDate.trim());
+    if (!m) {
+      throw new RangeError(`Invalid transitDate "${transitDate}": use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM]`);
     }
-    const { year, month, day } = parseDateComponents(transitDate);
-    const hour = transitHour ?? 12;
-    const utMs = localToUtcMs(year, month, day, hour, timezone);
-    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    return { utMs, dateStr };
+    const year = +m[1];
+    const month = +m[2];
+    const day = +m[3];
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth) {
+      throw new RangeError(`Invalid transitDate "${transitDate}": no such calendar date`);
+    }
+    const dateStr = `${m[1]}-${m[2]}-${m[3]}`;
+    if (m[7]) {
+      // Explicit offset or Z: the string names an exact instant
+      const utMs = Date.parse(transitDate.trim().replace(' ', 'T'));
+      if (!Number.isFinite(utMs)) throw new RangeError(`Invalid transitDate "${transitDate}"`);
+      return { utMs, dateStr };
+    }
+    // No offset: local wall time at `timezone`, never the host's zone
+    const hour = m[4] != null ? +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0) : (transitHour ?? 12);
+    if (hour >= 24 || +(m[5] ?? 0) >= 60 || +(m[6] ?? 0) >= 60) {
+      throw new RangeError(`Invalid transitDate "${transitDate}": time out of range`);
+    }
+    return { utMs: localToUtcMs(year, month, day, hour, timezone), dateStr };
   }
   throw new TypeError('transitDate must be a Date, YYYY-MM-DD / ISO string, or null/undefined');
 }
@@ -193,7 +208,7 @@ export function calculateAstrologyTransits(
   const aspects = [];
   for (const [transitPlanet, tData] of Object.entries(positions)) {
     const tLonNow = tData.longitude;
-    const tLonNext = posNext[transitPlanet]?.longitude ?? tLonNow;
+    const speed = signedDelta(posNext[transitPlanet]?.longitude ?? tLonNow, tLonNow); // °/h
 
     for (const [natalPlanet, nLon] of natalEntries) {
       const diffNow = angularDifference(tLonNow, nLon);
@@ -203,9 +218,12 @@ export function calculateAstrologyTransits(
         const orbNow = Math.abs(diffNow - def.angle);
         if (orbNow > maxOrb) continue;
 
-        const diffNext = angularDifference(tLonNext, nLon);
-        const orbNext = Math.abs(diffNext - def.angle);
-        const applying = orbNext < orbNow;
+        // Applying when the orb is shrinking right now: d(orb)/dt from the
+        // signed separation and the transiting body's speed. A finite +1 h
+        // orb comparison mislabels fast bodies that pass exact within the hour.
+        const sep = signedDelta(tLonNow, nLon); // transit − natal, (−180, 180]
+        const dev = Math.abs(sep) - def.angle;   // signed orb
+        const applying = dev !== 0 && Math.sign(dev) * Math.sign(sep || 1) * speed < 0;
         const exactness = maxOrb > 0
           ? Math.round(Math.max(0, Math.min(1, 1 - orbNow / maxOrb)) * 1000) / 1000
           : 1;

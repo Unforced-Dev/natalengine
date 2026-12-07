@@ -114,7 +114,8 @@ const TOOLS = [
           enum: ["whole-sign", "placidus"],
           description: "Natal house system for transit house placements: 'whole-sign' (default) or 'placidus'."
         },
-        transit_date: { type: "string", description: "Target transit date (YYYY-MM-DD or ISO datetime). Defaults to now." },
+        transit_date: { type: "string", description: "Target transit date: YYYY-MM-DD (local noon), YYYY-MM-DDTHH:MM (local time), or an ISO instant with Z/±HH:MM. Defaults to now." },
+        transit_timezone: { type: "number", description: "UTC offset in hours at the transit place and date, used for transit_date without an offset. Defaults to the birth timezone." },
         include_sidereal: { type: "boolean", description: "Include Lahiri Sidereal positions alongside Tropical." }
       },
       required: ["birth_date"]
@@ -328,7 +329,7 @@ async function handleCalculateAstrologyTransits(args) {
   return calculateAstrologyTransits(
     natal,
     args.transit_date ?? new Date(),
-    timezone,
+    args.transit_timezone ?? timezone,
     { includeSidereal: !!args.include_sidereal }
   );
 }

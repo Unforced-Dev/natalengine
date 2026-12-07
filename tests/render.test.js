@@ -205,3 +205,13 @@ test('Issue #15: Integration bridge stays inactive when only one side or same-ju
       `Bridge should stay inactive for gates [${gates.join(', ')}]`);
   }
 });
+
+test('active gate paths are drawn after (on top of) inactive ones', () => {
+  const ch = mockChart({ personalityGates: [10], designGates: [34], definedCenters: ['g', 'sacral'] });
+  const svg = renderBodygraphSVG(ch);
+  const order = [...svg.matchAll(/opacity="([\d.]+)" data-gate="(\d+)"/g)].map(m => m[1]);
+  assert.equal(order.length, 64);
+  const firstActive = order.indexOf('1');
+  assert.ok(firstActive > 0 && order.slice(firstActive).every(o => o === '1'),
+    'no faded gate path may follow an active one (inactive 20 veiled active 10 at the elbow)');
+});

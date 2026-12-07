@@ -69,7 +69,7 @@ describe('Whole Sign Houses', () => {
 describe('Placidus Houses', () => {
   test('matches known reference charts (Barack Obama & Steve Jobs) within 2 arcminutes', () => {
     // Barack Obama: 1961-08-04 19:24 HST (-10), Honolulu (21.3069, -157.8583)
-    // Astrodatabank / Swiss Ephemeris Placidus:
+    // Swiss Ephemeris 2.10.03 swe.houses(..., "P") (checked 2026-12-06):
     // ASC 18°03' Aqu (318.05°), MC 28°54' Sco (238.90°),
     // H11 23°59' Sag (263.98°), H12 19°02' Cap (289.03°),
     // H2 25°55' Pis (355.91°), H3 0°18' Tau (30.30°)
