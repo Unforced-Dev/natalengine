@@ -324,7 +324,6 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
   // Get planetary positions at birth
   const positions = calculateBirthPositions(year, month, day, birthHour, timezone);
 
-  // Calculate GMST at birth time
   const jd = positions.julianDay;
 
   // Same frame as the natal angles (astronomy.js): apparent sidereal time and

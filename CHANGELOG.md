@@ -9,7 +9,7 @@ Multi-system expansion: astrological house systems, planetary transits, woven cr
 - **House systems in Western Astrology (`src/calculators/astrology.js`)**:
   - `calculateAstrology` accepts optional 6th argument `options = { houseSystem: 'whole-sign' | 'placidus' }` (defaults to `'whole-sign'`).
   - Returns `houses: { system, ascendant, midheaven, descendant, imumCoeli, cusps }` when birth latitude and longitude are provided, and attaches `house` (1–12) to `sun`, `moon`, each planet in `planets`, and `nodes.north` / `nodes.south`.
-  - Placidus falls back cleanly to Whole Sign with `fallbackReason: 'polar-latitude'` at polar latitudes (`|latitude| >= 66.56°`) rather than producing `NaN`.
+  - Placidus falls back cleanly to Whole Sign with `fallbackReason: 'polar-latitude'` at polar latitudes (`|latitude| >= 66.56°`) rather than producing `NaN` (`'no-convergence'` if the solver fails below the polar circle).
   - Placidus cusps match Swiss Ephemeris within 1″ on 300 charts (1900–2050, ±66°); see `ACCURACY.md`.
   - New exports: `calculateHouses(jd, latitude, longitude, system)` and `getHouseForLongitude(longitude, cusps)`.
 - **Astrological Transits (`src/calculators/astrology-transits.js`)**:

@@ -137,6 +137,7 @@ describe('calculateFullProfile — woven cross-lens consistency', () => {
   });
 
   test('rejects bad systems lists instead of silently computing nothing or everything', () => {
+    assert.ok(calculateFullProfile('1990-06-15', 14.5, -5, null, null, { systems: null }).astrocartography, 'null means all systems');
     for (const systems of [[], 'tropical', ['tropical', 'astro']]) {
       assert.throws(() => calculateFullProfile('1990-06-15', 14.5, -5, null, null, { systems }), RangeError, JSON.stringify(systems));
     }
