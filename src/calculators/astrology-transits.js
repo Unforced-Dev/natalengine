@@ -1,0 +1,257 @@
+/**
+ * Astrological Transits Calculator
+ *
+ * Computes planetary positions at a target transit moment (Tropical + optional
+ * Sidereal via Lahiri ayanamsa) and finds all major transit-to-natal aspects
+ * (conjunction, opposition, trine, square, sextile) with exact orb, exactness
+ * (0–1), applying/separating state (via +1 hour ephemeris evaluation, which
+ * naturally handles retrograde motion), and transit house placement when natal
+ * houses are present.
+ */
+
+import { calculatePositionsAtUtc, localToUtcMs } from './astronomy.js';
+import { getHouseForLongitude } from './astrology.js';
+import {
+  calculateLahiriAyanamsa,
+  tropicalToSidereal,
+  getRashi,
+  getNakshatra,
+  formatSiderealDegree
+} from './vedic.js';
+import { parseDateComponents } from './utils.js';
+
+const HOUR_MS = 3600000;
+
+export const TRANSIT_PLANETS = [
+  'sun', 'moon', 'mercury', 'venus', 'mars',
+  'jupiter', 'saturn', 'uranus', 'neptune', 'pluto',
+  'northNode', 'southNode'
+];
+
+export const TRANSIT_ASPECTS = {
+  conjunction: { angle: 0, orb: 3, symbol: '☌' },
+  opposition: { angle: 180, orb: 3, symbol: '☍' },
+  trine: { angle: 120, orb: 3, symbol: '△' },
+  square: { angle: 90, orb: 3, symbol: '□' },
+  sextile: { angle: 60, orb: 2, symbol: '⚹' }
+};
+
+function angularDifference(lon1, lon2) {
+  let diff = Math.abs(lon1 - lon2) % 360;
+  if (diff > 180) diff = 360 - diff;
+  return diff;
+}
+
+function signedDelta(lonAfter, lonBefore) {
+  let d = ((lonAfter - lonBefore) % 360 + 360) % 360;
+  if (d > 180) d -= 360;
+  return d;
+}
+
+function resolveTransitInstant(transitDate, timezone, transitHour) {
+  if (transitDate == null) {
+    const now = Date.now();
+    return { utMs: now, dateStr: new Date(now).toISOString().slice(0, 10) };
+  }
+  if (transitDate instanceof Date) {
+    const utMs = transitDate.getTime();
+    if (!Number.isFinite(utMs)) throw new RangeError('Invalid transitDate Date instance');
+    return { utMs, dateStr: transitDate.toISOString().slice(0, 10) };
+  }
+  if (typeof transitDate === 'string') {
+    if (transitDate.includes('T')) {
+      const utMs = Date.parse(transitDate);
+      if (!Number.isFinite(utMs)) throw new RangeError(`Invalid transitDate string: "${transitDate}"`);
+      return { utMs, dateStr: new Date(utMs).toISOString().slice(0, 10) };
+    }
+    const { year, month, day } = parseDateComponents(transitDate);
+    const hour = transitHour ?? 12;
+    const utMs = localToUtcMs(year, month, day, hour, timezone);
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return { utMs, dateStr };
+  }
+  throw new TypeError('transitDate must be a Date, YYYY-MM-DD / ISO string, or null/undefined');
+}
+
+function extractNatalPoints(natalChart) {
+  const points = {};
+  if (!natalChart || typeof natalChart !== 'object') return points;
+
+  if (natalChart.sun?.longitude != null) points.sun = natalChart.sun.longitude;
+  if (natalChart.moon?.longitude != null) points.moon = natalChart.moon.longitude;
+
+  if (natalChart.planets && typeof natalChart.planets === 'object') {
+    for (const name of ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto']) {
+      if (natalChart.planets[name]?.longitude != null) {
+        points[name] = natalChart.planets[name].longitude;
+      }
+    }
+  }
+
+  if (natalChart.nodes?.north?.longitude != null) points.northNode = natalChart.nodes.north.longitude;
+  if (natalChart.nodes?.south?.longitude != null) points.southNode = natalChart.nodes.south.longitude;
+
+  const ascLon = natalChart.houses?.ascendant?.longitude
+    ?? (natalChart.rising?.accurate ? natalChart.rising.longitude : null);
+  if (ascLon != null) points.ascendant = ascLon;
+
+  const mcLon = natalChart.houses?.midheaven?.longitude ?? natalChart.midheaven?.longitude ?? null;
+  if (mcLon != null) points.midheaven = mcLon;
+
+  return points;
+}
+
+/**
+ * Calculate astrological transits against a natal Western astrology chart.
+ *
+ * @param {object} natalAstrologyChart - Result from calculateAstrology()
+ * @param {Date|string} [transitDate=new Date()] - Target transit instant (Date, YYYY-MM-DD, or ISO string)
+ * @param {number} [timezone=0] - UTC offset in hours (used when transitDate is a YYYY-MM-DD string)
+ * @param {object} [options={}]
+ * @param {number} [options.transitHour=12] - Decimal local hour when transitDate is YYYY-MM-DD
+ * @param {boolean} [options.includeSidereal=false] - Include Lahiri Sidereal longitude/Rashi/Nakshatra
+ * @param {string[]} [options.transitPlanets] - Subset of transiting bodies to include
+ * @param {string[]} [options.natalPoints] - Subset of natal points to check aspects against
+ * @param {number|object} [options.orbs] - Custom orb (number for all aspects, or map by aspect name)
+ * @returns {object} Structured transit positions, aspects, and summary
+ */
+export function calculateAstrologyTransits(
+  natalAstrologyChart,
+  transitDate = new Date(),
+  timezone = 0,
+  options = {}
+) {
+  const {
+    transitHour,
+    includeSidereal = false,
+    transitPlanets = TRANSIT_PLANETS,
+    natalPoints: requestedNatalPoints = null,
+    orbs = null
+  } = options || {};
+
+  const { utMs, dateStr } = resolveTransitInstant(transitDate, timezone, transitHour);
+
+  // Evaluate at t and t + 1 hour so applying/separating & retrograde work accurately
+  const posNow = calculatePositionsAtUtc(utMs);
+  const posNext = calculatePositionsAtUtc(utMs + HOUR_MS);
+
+  const ayanamsa = includeSidereal ? calculateLahiriAyanamsa(posNow.julianDay) : null;
+  const natalCusps = natalAstrologyChart?.houses?.cusps?.length === 12
+    ? natalAstrologyChart.houses.cusps
+    : null;
+
+  // Build transit planetary positions
+  const positions = {};
+  for (const planet of transitPlanets) {
+    const nowP = posNow[planet];
+    const nextP = posNext[planet];
+    if (!nowP || nowP.longitude == null) continue;
+
+    const delta = nextP ? signedDelta(nextP.longitude, nowP.longitude) : 0;
+    const entry = {
+      longitude: nowP.longitude,
+      sign: nowP.sign,
+      degree: nowP.degree,
+      retrograde: delta < 0
+    };
+
+    if (natalCusps) {
+      entry.transitHouse = getHouseForLongitude(nowP.longitude, natalCusps);
+    }
+
+    if (includeSidereal) {
+      const sidLon = tropicalToSidereal(nowP.longitude, ayanamsa);
+      const rashi = getRashi(sidLon);
+      const nakshatra = getNakshatra(sidLon);
+      entry.sidereal = {
+        longitude: sidLon,
+        rashi: rashi.name,
+        westernSign: rashi.westernName,
+        degree: formatSiderealDegree(sidLon),
+        nakshatra: nakshatra.name,
+        pada: nakshatra.pada
+      };
+    }
+
+    positions[planet] = entry;
+  }
+
+  // Extract natal points
+  const allNatalPoints = extractNatalPoints(natalAstrologyChart);
+  const natalEntries = requestedNatalPoints
+    ? Object.entries(allNatalPoints).filter(([name]) => requestedNatalPoints.includes(name))
+    : Object.entries(allNatalPoints);
+
+  // Resolve orb per aspect
+  const getMaxOrb = (aspectName, defaultOrb) => {
+    if (typeof orbs === 'number') return orbs;
+    if (orbs && typeof orbs === 'object' && orbs[aspectName] != null) return orbs[aspectName];
+    return defaultOrb;
+  };
+
+  // Compute all major transit-to-natal aspects
+  const aspects = [];
+  for (const [transitPlanet, tData] of Object.entries(positions)) {
+    const tLonNow = tData.longitude;
+    const tLonNext = posNext[transitPlanet]?.longitude ?? tLonNow;
+
+    for (const [natalPlanet, nLon] of natalEntries) {
+      const diffNow = angularDifference(tLonNow, nLon);
+
+      for (const [aspectName, def] of Object.entries(TRANSIT_ASPECTS)) {
+        const maxOrb = getMaxOrb(aspectName, def.orb);
+        const orbNow = Math.abs(diffNow - def.angle);
+        if (orbNow > maxOrb) continue;
+
+        const diffNext = angularDifference(tLonNext, nLon);
+        const orbNext = Math.abs(diffNext - def.angle);
+        const applying = orbNext < orbNow;
+        const exactness = maxOrb > 0
+          ? Math.round(Math.max(0, Math.min(1, 1 - orbNow / maxOrb)) * 1000) / 1000
+          : 1;
+
+        const aspectEntry = {
+          transitPlanet,
+          natalPlanet,
+          aspect: aspectName,
+          symbol: def.symbol,
+          angle: def.angle,
+          orb: Math.round(orbNow * 1000) / 1000,
+          exactness,
+          applying
+        };
+
+        if (tData.transitHouse != null) {
+          aspectEntry.transitHouse = tData.transitHouse;
+        }
+
+        aspects.push(aspectEntry);
+      }
+    }
+  }
+
+  // Tightest aspects first
+  aspects.sort((a, b) => a.orb - b.orb);
+
+  const result = {
+    transitDate: dateStr,
+    transitUtc: new Date(utMs).toISOString(),
+    julianDay: posNow.julianDay,
+    positions,
+    aspects,
+    summary: {
+      totalAspects: aspects.length,
+      applyingCount: aspects.filter(a => a.applying).length,
+      separatingCount: aspects.filter(a => !a.applying).length,
+      tightestAspect: aspects[0] || null
+    }
+  };
+
+  if (includeSidereal) {
+    result.ayanamsa = Math.round(ayanamsa * 10000) / 10000;
+  }
+
+  return result;
+}
+
+export default calculateAstrologyTransits;

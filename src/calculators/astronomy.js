@@ -21,8 +21,15 @@ import * as Astronomy from 'astronomy-engine';
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 
-// Obliquity of the ecliptic (mean value for J2000.0)
-const OBLIQUITY = 23.4393;
+/**
+ * True obliquity of the ecliptic of date (mean obliquity + nutation), degrees.
+ * The chart angles (ASC, MC, house cusps) use the true equator and equinox of
+ * date, as Swiss Ephemeris does; a fixed J2000 value moved high-latitude
+ * Ascendants by several arcminutes.
+ */
+export function obliquityOfDate(jd) {
+  return Astronomy.e_tilt(Astronomy.MakeTime(jd - 2451545.0)).tobl;
+}
 
 /**
  * Calculate Julian Day from calendar date
@@ -54,8 +61,8 @@ function julianCenturies(jd) {
  * Normalize angle to 0-360 degrees
  */
 function normalizeAngle(angle) {
-  angle = angle % 360;
-  if (angle < 0) angle += 360;
+  angle = ((angle % 360) + 360) % 360;
+  if (angle >= 360) angle = 0;
   return angle;
 }
 
@@ -129,8 +136,9 @@ export function calculateGMST(jd) {
  * Calculate Local Sidereal Time
  */
 export function calculateLST(jd, longitude) {
-  const gmst = calculateGMST(jd);
-  return normalizeAngle(gmst + longitude);
+  // Apparent sidereal time (GAST, includes the equation of the equinoxes)
+  const gast = Astronomy.SiderealTime(Astronomy.MakeTime(jd - 2451545.0)) * 15;
+  return normalizeAngle(gast + longitude);
 }
 
 /**
@@ -143,7 +151,7 @@ export function calculateAscendant(jd, latitude, longitude) {
   const RAMC = calculateLST(jd, longitude); // RAMC = LST in degrees
   const RAMC_rad = RAMC * DEG_TO_RAD;
   const latRad = latitude * DEG_TO_RAD;
-  const oblRad = OBLIQUITY * DEG_TO_RAD;
+  const oblRad = obliquityOfDate(jd) * DEG_TO_RAD;
 
   // Using atan2 for proper quadrant handling
   // y = cos(RAMC), x = -(sin(ε) * tan(φ) + cos(ε) * sin(RAMC))
@@ -172,7 +180,7 @@ export function calculateAscendant(jd, latitude, longitude) {
 export function calculateMidheaven(jd, longitude) {
   const lst = calculateLST(jd, longitude);
   const lstRad = lst * DEG_TO_RAD;
-  const oblRad = OBLIQUITY * DEG_TO_RAD;
+  const oblRad = obliquityOfDate(jd) * DEG_TO_RAD;
 
   let mc = Math.atan2(Math.sin(lstRad), Math.cos(lstRad) * Math.cos(oblRad)) * RAD_TO_DEG;
   mc = normalizeAngle(mc);
@@ -426,7 +434,7 @@ export function calculatePositionsAtUtc(utMs, latitude = null, longitude = null,
   };
 
   // Calculate Ascendant and Midheaven if location provided
-  if (latitude !== null && longitude !== null) {
+  if (latitude != null && longitude != null) {
     const asc = calculateAscendant(jd, latitude, longitude);
     const mc = calculateMidheaven(jd, longitude);
 
@@ -452,6 +460,7 @@ export default {
   calculateMoonPosition,
   calculateGMST,
   calculateLST,
+  obliquityOfDate,
   calculateAscendant,
   calculateMidheaven,
   calculateBirthPositions,

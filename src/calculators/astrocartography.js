@@ -10,6 +10,13 @@
  * - ASC lines: Planet's ecliptic longitude = local Ascendant
  * - DSC lines: Planet's ecliptic longitude = local Descendant (ASC + 180°)
  *
+ * Zodiac Invariance:
+ * Astrocartography lines (MC, IC, ASC, DSC) are physical horizon and meridian
+ * curves on Earth determined by each planet's celestial position relative to
+ * Greenwich Sidereal Time. They are strictly invariant to Tropical vs Sidereal
+ * zodiac labels (subtracting an ayanamsa shifts both planet and angle equally),
+ * so one calculation serves both Western Tropical and Vedic/Sidereal profiles.
+ *
  * Reference: https://www.astro.com/astrowiki/en/Astrocartography
  */
 
@@ -425,7 +432,11 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
     lines,
     parans,
     lineCount: lines.length,
-    note: 'Lines show where each planet is angular (on ASC, DSC, MC, or IC) at the birth moment'
+    referenceFrame: {
+      zodiacInvariant: true,
+      explanation: 'MC/IC (meridian) and ASC/DSC (horizon) lines are physical Earth-sky curves determined by planetary positions and Greenwich Sidereal Time. They are invariant to Tropical vs Sidereal zodiac labels.'
+    },
+    note: 'Lines show where each planet is angular (on ASC, DSC, MC, or IC) at the birth moment; physical curves are invariant to Tropical vs Sidereal zodiac labels'
   };
 }
 

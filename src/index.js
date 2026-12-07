@@ -26,7 +26,11 @@
  */
 
 // Main calculators
-export { default as calculateAstrology } from './calculators/astrology.js';
+export {
+  default as calculateAstrology,
+  calculateHouses,
+  getHouseForLongitude
+} from './calculators/astrology.js';
 export { default as calculateHumanDesign, calculateGeneKeys } from './calculators/humandesign.js';
 export { default as calculateVedic } from './calculators/vedic.js';
 export {
@@ -36,6 +40,11 @@ export {
   PLANET_INFO as ACG_PLANET_INFO,
   ANGLE_INFO as ACG_ANGLE_INFO
 } from './calculators/astrocartography.js';
+export {
+  default as calculateFullProfile,
+  PROFILE_SYSTEMS,
+  WOVEN_PLANETS
+} from './calculators/profile.js';
 
 // Compatibility calculators
 export {
@@ -64,8 +73,13 @@ export { calculateBirthPositions, getZodiacSign } from './calculators/astronomy.
 // IANA-historical offsets, not longitude estimation)
 export { searchPlaces, resolveUtcOffset, formatUtcOffset } from './timezone.js';
 
-// Human Design transit and team analysis
+// Human Design, Astrology transit, and team analysis
 export { calculateHDTransits, calculateTransitGates } from './calculators/hd-transits.js';
+export {
+  default as calculateAstrologyTransits,
+  TRANSIT_PLANETS,
+  TRANSIT_ASPECTS
+} from './calculators/astrology-transits.js';
 export { analyzePenta } from './calculators/penta.js';
 
 // Data constants (for advanced users)
@@ -83,7 +97,8 @@ export {
   longitudeToLine,
   longitudeToColor,
   longitudeToTone,
-  longitudeToBase
+  longitudeToBase,
+  determineDefinitionType
 } from './calculators/humandesign.js';
 
 // Pure SVG rendering (no DOM — runs in Node, Workers, browsers)

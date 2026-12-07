@@ -29,9 +29,11 @@ import {
 // Import calculators from main library
 import {
   calculateAstrology,
+  calculateAstrologyTransits,
   calculateVedic,
   calculateHumanDesign,
   calculateGeneKeys,
+  calculateFullProfile,
   calculateBirthPositions,
   compareAstrology,
   compareHumanDesign,
@@ -77,6 +79,11 @@ const TOOLS = [
         timezone: {
           type: "number",
           description: "UTC timezone offset in hours. If not provided, estimated from location."
+        },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "Astrological house system when location is provided: 'whole-sign' (default) or 'placidus'."
         }
       },
       required: ["birth_date"]
@@ -84,7 +91,7 @@ const TOOLS = [
   },
   {
     name: "calculate_astrology",
-    description: "Calculate Western natal astrology chart including Sun, Moon, Rising signs, all planetary positions, aspects, elements, and modalities.",
+    description: "Calculate Western natal astrology chart including Sun, Moon, Rising signs, Whole Sign or Placidus houses, all planetary positions with house placements, aspects, elements, and modalities.",
     inputSchema: {
       type: "object",
       properties: {
@@ -111,6 +118,69 @@ const TOOLS = [
         timezone: {
           type: "number",
           description: "UTC timezone offset in hours"
+        },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "House system when location is provided: 'whole-sign' (default) or 'placidus'."
+        }
+      },
+      required: ["birth_date"]
+    }
+  },
+  {
+    name: "calculate_astrology_transits",
+    description: "Calculate Western astrological transits for a natal chart at a target date/time. Returns current planetary positions (Tropical + optional Sidereal via Lahiri), major transit-to-natal aspects (conjunction, opposition, trine, square, sextile) with exact orb, exactness (0-1), applying/separating status, and transit houses when birth location is provided.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        birth_date: { type: "string", description: "Birth date in YYYY-MM-DD format" },
+        birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
+        location: { type: "string", description: "Birth location as city/place name" },
+        latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
+        longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
+        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "Natal house system for transit house placements: 'whole-sign' (default) or 'placidus'."
+        },
+        transit_date: {
+          type: "string",
+          description: "Target transit date in YYYY-MM-DD or ISO datetime format. Defaults to current time."
+        },
+        include_sidereal: {
+          type: "boolean",
+          description: "Include Lahiri Sidereal positions (Rashi, Nakshatra, pada) alongside Tropical. Defaults to false."
+        }
+      },
+      required: ["birth_date"]
+    }
+  },
+  {
+    name: "calculate_full_profile",
+    description: "Calculate a unified woven multi-system profile across Human Design, Gene Keys, Western Tropical Astrology (with Whole Sign or Placidus houses), Sidereal/Vedic Astrology, and Astrocartography. Returns a cross-referenced woven summary and planet-by-planet alignment table.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        birth_date: { type: "string", description: "Birth date in YYYY-MM-DD format" },
+        birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
+        location: { type: "string", description: "Birth location as city/place name" },
+        latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
+        longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
+        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "House system for Western Tropical Astrology: 'whole-sign' (default) or 'placidus'."
+        },
+        systems: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["human_design", "gene_keys", "tropical", "sidereal", "astrocartography"]
+          },
+          description: "Which systems to compute. Defaults to all five."
         }
       },
       required: ["birth_date"]
@@ -507,6 +577,11 @@ function validateBirthInput(args) {
     errors.push('timezone must be a number between -12 and 14');
   }
 
+  // Validate house_system
+  if (args.house_system != null && args.house_system !== 'whole-sign' && args.house_system !== 'placidus') {
+    errors.push("house_system must be 'whole-sign' or 'placidus'");
+  }
+
   if (errors.length > 0) {
     throw new Error(`Invalid input: ${errors.join('; ')}`);
   }
@@ -584,7 +659,8 @@ async function handleCalculateNatalChart(args) {
     birthHour,
     loc.timezone,
     loc.latitude,
-    loc.longitude
+    loc.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
   );
 
   const vedic = calculateVedic(
@@ -614,6 +690,7 @@ async function handleCalculateNatalChart(args) {
       planets: astrology.planets,
       nodes: astrology.nodes,
       midheaven: astrology.midheaven,
+      houses: astrology.houses,
       aspects: astrology.aspects,
       balance: astrology.balance,
       bigThree: astrology.bigThree
@@ -633,6 +710,7 @@ async function handleCalculateNatalChart(args) {
       type: humanDesign.type,
       authority: humanDesign.authority,
       profile: humanDesign.profile,
+      definition: humanDesign.definition,
       incarnation_cross: humanDesign.incarnationCross,
       centers: humanDesign.centers,
       channels: humanDesign.channels,
@@ -657,8 +735,76 @@ async function handleCalculateAstrology(args) {
     birthHour,
     loc.timezone,
     loc.latitude,
-    loc.longitude
+    loc.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
   );
+}
+
+async function handleCalculateAstrologyTransits(args) {
+  validateBirthInput(args);
+  const birthHour = parseTime(args.birth_time);
+  const loc = await resolveLocation(args);
+
+  const natal = calculateAstrology(
+    args.birth_date,
+    birthHour,
+    loc.timezone,
+    loc.latitude,
+    loc.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
+  );
+
+  return calculateAstrologyTransits(
+    natal,
+    args.transit_date ?? new Date(),
+    loc.timezone,
+    { includeSidereal: !!args.include_sidereal }
+  );
+}
+
+async function handleCalculateFullProfile(args) {
+  validateBirthInput(args);
+  const birthHour = parseTime(args.birth_time);
+  const loc = await resolveLocation(args);
+
+  const profile = calculateFullProfile(
+    args.birth_date,
+    birthHour,
+    loc.timezone,
+    loc.latitude,
+    loc.longitude,
+    {
+      systems: args.systems,
+      houseSystem: args.house_system || 'whole-sign',
+      location: loc.locationName
+    }
+  );
+
+  // Keep MCP payload concise by omitting dense astrocartography polyline coordinate arrays
+  if (profile.astrocartography) {
+    profile.astrocartography = {
+      birthInfo: profile.astrocartography.birthInfo,
+      lineCount: profile.astrocartography.lineCount,
+      referenceFrame: profile.astrocartography.referenceFrame,
+      lines: profile.astrocartography.lines.map(line => ({
+        planet: line.planetName,
+        symbol: line.planetSymbol,
+        angle: line.angle,
+        type: line.type,
+        longitude: line.longitude,
+        interpretation: line.interpretation,
+        pointCount: line.points?.length || 0
+      })),
+      parans: profile.astrocartography.parans.map(p => ({
+        crossing: `${p.planet1Name} ${p.angle1} × ${p.planet2Name} ${p.angle2}`,
+        location: { lat: Math.round(p.lat * 10) / 10, lon: Math.round(p.lon * 10) / 10 },
+        interpretation: p.interpretation
+      })),
+      note: profile.astrocartography.note
+    };
+  }
+
+  return profile;
 }
 
 async function handleCalculateVedic(args) {
@@ -896,7 +1042,7 @@ async function handleAnalyzeTeam(args) {
 const server = new Server(
   {
     name: "natalengine",
-    version: "1.0.0"
+    version: "1.7.0"
   },
   {
     capabilities: {
@@ -923,6 +1069,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         break;
       case "calculate_astrology":
         result = await handleCalculateAstrology(args);
+        break;
+      case "calculate_astrology_transits":
+        result = await handleCalculateAstrologyTransits(args);
+        break;
+      case "calculate_full_profile":
+        result = await handleCalculateFullProfile(args);
         break;
       case "calculate_vedic":
         result = await handleCalculateVedic(args);

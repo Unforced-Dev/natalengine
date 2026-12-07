@@ -75,3 +75,133 @@ test('reflector (zero definition) renders without errors', () => {
   assert.equal(undefinedCenters, 9);
   assert.ok(renderChartCardSVG(reflector).includes('Reflector'));
 });
+
+// Helper: parse SVG path d attribute (M/L/m/l/Z) into vertex coordinates
+function parsePathVertices(d) {
+  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)/g) || [];
+  const pts = [];
+  let i = 0, cmd = null, x = 0, y = 0;
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (cmd === 'Z' || cmd === 'z') continue;
+    }
+    const nx = parseFloat(tokens[i++]);
+    const ny = parseFloat(tokens[i++]);
+    if (cmd === 'M' || cmd === 'L') { x = nx; y = ny; if (cmd === 'M') cmd = 'L'; }
+    else if (cmd === 'm' || cmd === 'l') { x += nx; y += ny; if (cmd === 'm') cmd = 'l'; }
+    pts.push([x, y]);
+  }
+  return pts;
+}
+
+// Minimum distance between two polygon vertex sets (point-to-segment distance)
+function pointToSegmentDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function polygonGap(ptsA, ptsB) {
+  let min = Infinity;
+  for (const [px, py] of ptsA) {
+    for (let i = 0; i < ptsB.length; i++) {
+      const [ax, ay] = ptsB[i];
+      const [bx, by] = ptsB[(i + 1) % ptsB.length];
+      min = Math.min(min, pointToSegmentDist(px, py, ax, ay, bx, by));
+    }
+  }
+  for (const [px, py] of ptsB) {
+    for (let i = 0; i < ptsA.length; i++) {
+      const [ax, ay] = ptsA[i];
+      const [bx, by] = ptsA[(i + 1) % ptsA.length];
+      min = Math.min(min, pointToSegmentDist(px, py, ax, ay, bx, by));
+    }
+  }
+  return min;
+}
+
+function extractActivePathPolygons(svg) {
+  const layerMatch = svg.match(/<g data-layer="paths">([\s\S]*?)<\/g>/);
+  assert.ok(layerMatch, 'SVG should contain data-layer="paths"');
+  const paths = [];
+  for (const m of layerMatch[1].matchAll(/<path\s+([^>]+)\/>/g)) {
+    const attrs = m[1];
+    const opacity = attrs.match(/opacity="([^"]+)"/)?.[1];
+    if (opacity !== '1') continue;
+    const d = attrs.match(/d="([^"]+)"/)?.[1];
+    const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+    const gate = attrs.match(/data-gate="(\d+)"/)?.[1];
+    const bridge = attrs.match(/data-channel-bridge="([^"]+)"/)?.[1];
+    paths.push({ d, fill, gate: gate ? Number(gate) : null, bridge, pts: parsePathVertices(d) });
+  }
+  return paths;
+}
+
+function areGatesVisuallyConnected(svg, gateA, gateB, maxGap = 5) {
+  const activePaths = extractActivePathPolygons(svg);
+  const startIdx = activePaths.findIndex(p => p.gate === gateA);
+  const endIdx = activePaths.findIndex(p => p.gate === gateB);
+  if (startIdx === -1 || endIdx === -1) return false;
+
+  const visited = new Set([startIdx]);
+  const queue = [startIdx];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (cur === endIdx) return true;
+    for (let i = 0; i < activePaths.length; i++) {
+      if (visited.has(i)) continue;
+      if (polygonGap(activePaths[cur].pts, activePaths[i].pts) <= maxGap) {
+        visited.add(i);
+        queue.push(i);
+      }
+    }
+  }
+  return false;
+}
+
+function mockChart({ personalityGates = [], designGates = [], definedCenters = [] }) {
+  const toMap = (arr) => Object.fromEntries(arr.map((gate, i) => [`p${i}`, { gate, line: 1 }]));
+  return {
+    type: { name: 'Generator' },
+    profile: { numbers: '1/3' },
+    authority: { name: 'Sacral Authority' },
+    centers: { definedNames: definedCenters, allUndefinedNames: [] },
+    gates: { personality: toMap(personalityGates), design: toMap(designGates), all: [...new Set([...personalityGates, ...designGates])] }
+  };
+}
+
+test('Issue #15: Channel 10-34 active segments connect visually across the Integration bridge', () => {
+  const ch1034 = mockChart({ personalityGates: [10], designGates: [34], definedCenters: ['g', 'sacral'] });
+  const svg = renderBodygraphSVG(ch1034);
+  assert.ok(areGatesVisuallyConnected(svg, 10, 34),
+    'Channel 10-34 should form a visually continuous path from Gate 10 to Gate 34');
+
+  const activePaths = extractActivePathPolygons(svg);
+  const upperBridge = activePaths.find(p => p.bridge === 'integration-upper');
+  const lowerBridge = activePaths.find(p => p.bridge === 'integration-lower');
+  assert.ok(upperBridge, 'Upper Integration bridge should be active for 10-34');
+  assert.ok(lowerBridge, 'Lower Integration bridge should be active for 10-34');
+  assert.equal(upperBridge.fill, THEMES.light.personality, 'Upper bridge inherits Gate 10 (personality) fill');
+  assert.equal(lowerBridge.fill, THEMES.light.design, 'Lower bridge inherits Gate 34 (design) fill');
+});
+
+test('Issue #15: all four cross-junction Integration channels (10-34, 10-57, 20-34, 20-57) connect visually', () => {
+  for (const [g1, g2] of [[10, 34], [10, 57], [20, 34], [20, 57]]) {
+    const ch = mockChart({ personalityGates: [g1, g2] });
+    const svg = renderBodygraphSVG(ch);
+    assert.ok(areGatesVisuallyConnected(svg, g1, g2),
+      `Channel ${g1}-${g2} should connect visually across the Integration bridge`);
+  }
+});
+
+test('Issue #15: Integration bridge stays inactive when only one side or same-junction channel is active', () => {
+  for (const gates of [[10], [34], [10, 20], [34, 57]]) {
+    const ch = mockChart({ personalityGates: gates });
+    const svg = renderBodygraphSVG(ch);
+    const activePaths = extractActivePathPolygons(svg);
+    assert.equal(activePaths.filter(p => p.bridge).length, 0,
+      `Bridge should stay inactive for gates [${gates.join(', ')}]`);
+  }
+});
