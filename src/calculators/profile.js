@@ -114,11 +114,12 @@ export function calculateFullProfile(
   options = {}
 ) {
   const {
-    systems = PROFILE_SYSTEMS,
+    systems: systemsOption,
     houseSystem = 'whole-sign',
     location = null
   } = options || {};
 
+  const systems = systemsOption ?? PROFILE_SYSTEMS;
   if (!Array.isArray(systems) || systems.length === 0) {
     throw new RangeError(`options.systems must be a non-empty array of: ${PROFILE_SYSTEMS.join(', ')}`);
   }

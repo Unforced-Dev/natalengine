@@ -124,8 +124,13 @@ describe('calculateAstrologyTransits: review regressions', () => {
     assert.equal(calculateAstrologyTransits(obama, '2026-03-01T12:00+02:00', -5).transitUtc, '2026-03-01T10:00:00.000Z');
   });
 
+  test('unpadded dates still work; a non-numeric timezone is a clear error', () => {
+    assert.equal(calculateAstrologyTransits(obama, '2026-8-4', 0).transitUtc, '2026-08-04T12:00:00.000Z');
+    assert.throws(() => calculateAstrologyTransits(obama, '2026-03-01T12:00', 'America/Denver'), /Invalid timezone/);
+  });
+
   test('malformed or impossible dates throw a clear RangeError', () => {
-    for (const bad of ['2026/03/01', '2026-02-31', '2026-13-01', 'tomorrow', '2026-03-01T25:00']) {
+    for (const bad of ['2026/03/01', '2026-02-31', '2026-13-01', 'tomorrow', '2026-03-01T25:00', '2026-03-01T24:00Z']) {
       assert.throws(() => calculateAstrologyTransits(obama, bad), (e) => e instanceof RangeError && /Invalid transitDate/.test(e.message), bad);
     }
   });

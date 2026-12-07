@@ -80,7 +80,8 @@ function solvePlacidusCusp(ramc, offsetDeg, factor, latRad, oblRad) {
  *   each subsequent house spans the next complete 30° sign.
  * - 'placidus': Time-based semi-arc trisection. Falls back cleanly to
  *   'whole-sign' with `fallbackReason: 'polar-latitude'` above the Arctic/Antarctic
- *   circle (|latitude| >= 66.56°) where parts of the ecliptic never rise or set.
+ *   circle (|latitude| >= 66.56°) where parts of the ecliptic never rise or set,
+ *   or `fallbackReason: 'no-convergence'` if the cusp solver fails elsewhere.
  *
  * @param {number} jd - Julian Day number
  * @param {number} latitude - Geographic latitude in degrees (-90 to 90)

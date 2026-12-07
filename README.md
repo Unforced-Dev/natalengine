@@ -53,7 +53,7 @@ Returns Western natal chart data, including Whole Sign or Placidus house cusps a
 | timezone | number | UTC offset (-5 for EST) |
 | latitude | number | Optional. Required for accurate Rising sign & houses |
 | longitude | number | Optional. Required for accurate Rising sign & houses |
-| options | object | Optional `{ houseSystem: 'whole-sign' \| 'placidus' }` (defaults to `'whole-sign'`; polar latitudes fall back cleanly to `'whole-sign'` with `fallbackReason: 'polar-latitude'`) |
+| options | object | Optional `{ houseSystem: 'whole-sign' \| 'placidus' }` (defaults to `'whole-sign'`; polar latitudes fall back cleanly to `'whole-sign'` with `fallbackReason: 'polar-latitude'`, or `'no-convergence'` if the solver ever fails) |
 
 **Returns:**
 

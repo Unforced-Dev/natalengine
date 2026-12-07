@@ -47,7 +47,7 @@ function signedDelta(lonAfter, lonBefore) {
   return d;
 }
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const DATE_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function resolveTransitInstant(transitDate, timezone, transitHour) {
   if (transitDate == null) {
@@ -71,7 +71,11 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
     if (month < 1 || month > 12 || day < 1 || day > daysInMonth) {
       throw new RangeError(`Invalid transitDate "${transitDate}": no such calendar date`);
     }
-    const dateStr = `${m[1]}-${m[2]}-${m[3]}`;
+    // transitDate reports the calendar date as written (local to the caller)
+    const dateStr = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    if (m[4] != null && (+m[4] >= 24 || +m[5] >= 60 || +(m[6] ?? 0) >= 60)) {
+      throw new RangeError(`Invalid transitDate "${transitDate}": time out of range`);
+    }
     if (m[7]) {
       // Explicit offset or Z: the string names an exact instant
       const utMs = Date.parse(transitDate.trim().replace(' ', 'T'));
@@ -80,8 +84,11 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
     }
     // No offset: local wall time at `timezone`, never the host's zone
     const hour = m[4] != null ? +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0) : (transitHour ?? 12);
-    if (hour >= 24 || +(m[5] ?? 0) >= 60 || +(m[6] ?? 0) >= 60) {
-      throw new RangeError(`Invalid transitDate "${transitDate}": time out of range`);
+    if (typeof timezone !== 'number' || !Number.isFinite(timezone) || Math.abs(timezone) > 14) {
+      throw new RangeError(`Invalid timezone ${JSON.stringify(timezone)}: use a UTC offset in hours between -14 and 14`);
+    }
+    if (typeof hour !== 'number' || !Number.isFinite(hour) || hour < 0 || hour >= 24) {
+      throw new RangeError(`Invalid transitHour ${JSON.stringify(hour)}: use a decimal hour from 0 to under 24`);
     }
     return { utMs: localToUtcMs(year, month, day, hour, timezone), dateStr };
   }
@@ -120,7 +127,9 @@ function extractNatalPoints(natalChart) {
  * Calculate astrological transits against a natal Western astrology chart.
  *
  * @param {object} natalAstrologyChart - Result from calculateAstrology()
- * @param {Date|string} [transitDate=new Date()] - Target transit instant (Date, YYYY-MM-DD, or ISO string)
+ * @param {Date|string} [transitDate=new Date()] - Target transit: Date, YYYY-MM-DD (local noon or
+ *   options.transitHour), YYYY-MM-DDTHH:MM[:SS] (local time at `timezone`), or with Z/±HH:MM (exact instant).
+ *   Result `transitDate` is the date as written; for Date input, the UTC date.
  * @param {number} [timezone=0] - UTC offset in hours (used when transitDate is a YYYY-MM-DD string)
  * @param {object} [options={}]
  * @param {number} [options.transitHour=12] - Decimal local hour when transitDate is YYYY-MM-DD
@@ -146,7 +155,7 @@ export function calculateAstrologyTransits(
 
   const { utMs, dateStr } = resolveTransitInstant(transitDate, timezone, transitHour);
 
-  // Evaluate at t and t + 1 hour so applying/separating & retrograde work accurately
+  // Evaluate at t and t + 1 hour for each body's signed speed (retrograde, applying)
   const posNow = calculatePositionsAtUtc(utMs);
   const posNext = calculatePositionsAtUtc(utMs + HOUR_MS);
 
