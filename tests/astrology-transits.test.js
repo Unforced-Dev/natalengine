@@ -134,7 +134,7 @@ describe('calculateAstrologyTransits: review regressions', () => {
   });
 
   test('malformed or impossible dates throw a clear RangeError', () => {
-    for (const bad of ['2026/03/01', '2026-02-31', '2026-13-01', 'tomorrow', '2026-03-01T25:00', '2026-03-01T24:00Z']) {
+    for (const bad of ['2026/03/01', '2026-02-31', '2026-13-01', 'tomorrow', '2026-03-01T25:00', '2026-03-01T24:00Z', '2026-03-01T12:00+25:00', '2026-03-01T12:00+05:60']) {
       assert.throws(() => calculateAstrologyTransits(obama, bad), (e) => e instanceof RangeError && /Invalid transitDate/.test(e.message), bad);
     }
   });

@@ -78,6 +78,9 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
     }
     if (m[7]) {
       // Explicit offset or Z: the string names an exact instant
+      if (m[7] !== 'Z' && (+m[7].slice(1, 3) > 14 || +m[7].slice(-2) >= 60)) {
+        throw new RangeError(`Invalid transitDate "${transitDate}": UTC offset out of range`);
+      }
       const off = m[7] === 'Z' ? 0
         : (m[7][0] === '-' ? -1 : 1) * (+m[7].slice(1, 3) + +m[7].slice(-2) / 60);
       const h = +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0);
