@@ -9,9 +9,10 @@
 6. **Woven Profile & Astrocartography invariance (`src/calculators/profile.js`, `src/calculators/astrocartography.js`)**: Implemented `calculateFullProfile` with `woven.summary` and `woven.planets` joining Tropical, Sidereal, Human Design, and Gene Keys across all 12 planets, plus zodiac-invariance JSDoc and `referenceFrame` metadata in `astrocartography.js`. Verified in `tests/profile.test.js`.
 7. **MCP servers & Version/Docs**: Synced `src/mcp/index.js` and `mcp-server/src/index.js` with `house_system`, `calculate_astrology_transits`, and `calculate_full_profile` (end-to-end stdio tests in `tests/mcp.test.js`). Bumped `package.json` and `package-lock.json` to `1.7.0`, updated `CHANGELOG.md`, `ACCURACY.md`, and `README.md`.
 
+8. **Review (Claude, planner/reviewer)**: chart angles moved to true obliquity of date + apparent sidereal time (Placidus vs Swiss: 406" max -> under 1", `tests/data/swiss-houses.json`); astrocartography on the same frame; transit `applying` from the orb's rate of change; transit dates parsed without the host zone and validated; Earth in `woven.planets`; `systems` validated; bodygraph draws inactive paths first. Two `/code-review` rounds, all findings fixed.
+
 ## Next
-- Reviewer checks uncommitted working tree changes.
-- Coordinator creates/commits on `multi-system-170`, reviews/publishes `natalengine@1.7.0`, comments/closes GitHub issues #1, #15, and #16, and adopts 1.7.0 in `open-human-design`.
+- Coordinator: push `multi-system-170`, open the PR, comment on issues #1, #15, #16 with the evidence in ACCURACY.md, then publish 1.7.0 when Aaron says go.
 
 ## Open questions
 - None.
