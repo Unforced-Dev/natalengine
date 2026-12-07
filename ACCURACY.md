@@ -60,8 +60,47 @@ wrong, what changed and how it was checked.
 
 ## Limits
 
-- The remaining node difference (median 4″, worst 17″) comes from astronomy-engine's Moon model. When a node sits
+- The remaining node difference (median 3.77″, worst 16.79″) comes from astronomy-engine's Moon model. When a node sits
   that close to a tone edge, its tone can still differ from Swiss; this affects about 4% of charts' arrows. Closing it
   would need a fuller lunar theory (ELP/DE).
 - Jovian's PDFs give gate.line only, so tones and Variable are checked against Swiss, not against Jovian itself.
 - After 2025, astronomy-engine's ΔT extrapolation differs from Swiss by about 12 s (about 6″ of Moon).
+
+---
+
+# Verification — natalengine 1.7.0
+
+## True Lunar Node Precision Regression (Issue #16)
+
+Issue #16 was opened against `1.6.0` (which used the old 5-term Meeus correction with up to 17′ error) before `1.6.1` switched to the osculating true node (`h = r × v` in the true ecliptic of date). Direct verification of `trueNodeLongitude()` against Swiss Ephemeris 2.10.03 `SE_TRUE_NODE` across all 2,000 reference instants in `tests/data/swiss-reference.json` (1,000 seeded births × Personality + Design, 1900–2050):
+
+| metric | measured (`1.7.0` / `1.6.1`) |
+|---|---|
+| Sample size | 2,000 instants (1900–2050) |
+| Median \|error\| | **3.77″** |
+| Mean \|error\| | **4.28″** |
+| RMS error | **5.27″** |
+| 95th percentile \|error\| | **10.34″** |
+| 99th percentile \|error\| | **13.14″** |
+| Maximum \|error\| | **16.79″** (`0.004665°`, < ¼ tone = `23.44″`) |
+| Jovian Archive reference charts (16 node activations) | **16/16 exact gate.line match** (104/104 total) |
+
+Covered by an explicit precision regression test in `tests/accuracy-properties.test.js` (`max < 18″`, `p99 < 15″`, `median < 5″`).
+
+## House Systems Verification (`Whole Sign` & `Placidus`)
+
+- **Placidus semi-arc equations**: `calculateHouses(jd, lat, lon, 'placidus')` solves the exact Placidus diurnal/nocturnal semi-arc trisection equations ($\alpha_{11/12} - \text{RAMC} = \{1/3, 2/3\}\,\text{DSA}$, $\text{RAIC} - \alpha_{2/3} = \{2/3, 1/3\}\,\text{NSA}$) to `< 1e-8°` residual across Northern, Equatorial, Southern, and high sub-polar latitudes (`-66.5°` to `+66.5°`).
+- **Reference birth charts** (`tests/houses.test.js`, compared against Astrodatabank / Swiss Ephemeris Placidus tables using J2000 mean obliquity `23.4393°`):
+  - **Barack Obama** (`1961-08-04 19:24 HST`, Honolulu): ASC `18°03'20" Aqu`, H2 `25°54'39" Pis`, H3 `0°18'01" Tau`, MC `28°53'41" Sco`, H11 `23°58'58" Sag`, H12 `19°01'32" Cap` — all cusps within `< 2′` of Astrodatabank / Swiss Ephemeris (residual `< 1′` from mean J2000 vs true obliquity of date).
+  - **Steve Jobs** (`1955-02-24 19:15 PST`, San Francisco): ASC `22°17'14" Vir`, H2 `18°14'20" Lib`, H3 `18°20'55" Sco`, MC `21°18'37" Gem`, H11 `24°28'09" Can`, H12 `25°12'16" Leo` — all cusps within `< 2′`.
+- **Polar latitude fallback**: Above the Arctic/Antarctic circles (`|latitude| >= 66.5607°`), Placidus is mathematically undefined for circumpolar ecliptic degrees; `calculateHouses` falls back cleanly to `'whole-sign'` with `fallbackReason: 'polar-latitude'` and finite cusps (verified at `69.65°N`, `78.22°N`, `89.5°N`, `-70°S`, `-85°S`).
+
+## Human Design Definition Audit (Issue #1)
+
+- Audited `determineDefinitionType` (BFS connected components over defined centers connected by active channels). The original `1.0.x` channel-count bug was replaced in `e04e7d2`; all 36 channels match `GATES[g].center` with 0 mismatches, and all 6 Integration channels (`10-20`, `10-34`, `10-57`, `20-34`, `20-57`, `34-57`) connect their exact center pairs.
+- Verified across synthetic graphs and real birth charts covering all 5 definition types (`No Definition`, `Single Definition`, `Split Definition`, `Triple Split Definition`, `Quadruple Split Definition`), visual non-connecting crossings (`26-44` + `2-14`), and Integration channel combinations (`tests/hd-features.test.js`).
+
+## BodyGraph SVG Integration Bridge (Issue #15)
+
+- Geometry check over all 36 channels in `GATE_PATHS` revealed that 32 channels met cleanly while the 4 cross-junction Integration channels (`10-34`, `10-57`, `20-34`, `20-57`) had a `135–146 px` gap because the shared middle diagonal between the `10/20` junction and `34/57` junction was missing from `GATE_PATHS`.
+- Added `INTEGRATION_BRIDGE_PATHS` (upper/lower halves + mitered elbows) and verified continuous active path connectivity (`gap <= 5 px`, actual `< 1 px`) for all 4 cross-junction channels while keeping the bridge inactive for hanging gates and same-junction channels (`tests/render.test.js`).

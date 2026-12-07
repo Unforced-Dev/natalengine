@@ -15,6 +15,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import calculateHumanDesign, {
   calculateGeneKeys,
+  determineDefinitionType,
   GATES, CHANNELS, CENTERS, CIRCUIT_GROUPS,
   longitudeToGate, longitudeToLine, longitudeToColor, longitudeToTone
 } from '../src/calculators/humandesign.js';
@@ -225,9 +226,13 @@ describe('Color and Tone Calculations', () => {
 });
 
 // ==========================================
-// Definition Type Tests
+// Definition Type Tests (Issue #1 audit)
 // ==========================================
 describe('Definition Type Calculation', () => {
+  const chByGates = (g1, g2) => CHANNELS.find(c =>
+    (c.gates[0] === g1 && c.gates[1] === g2) || (c.gates[0] === g2 && c.gates[1] === g1)
+  );
+
   test('Aaron has correct definition type', () => {
     // Aaron has 3 defined centers (sacral, g, solar) with 2 channels
     // G+Sacral via 5-15, Solar+Sacral via 6-59 — all connected through sacral
@@ -235,11 +240,81 @@ describe('Definition Type Calculation', () => {
       'Aaron should have Single Definition (all centers connected)');
   });
 
-  test('reflector has no definition', () => {
-    const chart = calculateHumanDesign('1960-01-01', 12, 0);
-    if (chart.channels.length === 0) {
-      assert.strictEqual(chart.definition, 'No Definition');
+  test('reflector has no definition (synthetic + real birth)', () => {
+    assert.strictEqual(determineDefinitionType([]), 'No Definition');
+    const reflector = calculateHumanDesign('2047-07-25', 11 + 23 / 60, 0);
+    assert.strictEqual(reflector.channels.length, 0);
+    assert.strictEqual(reflector.definition, 'No Definition');
+  });
+
+  test('Single, Split, Triple Split, and Quadruple Split (graph connectivity)', () => {
+    // Single: 4 channels forming one connected chain (head-ajna-throat-g-sacral)
+    assert.strictEqual(
+      determineDefinitionType([chByGates(47, 64), chByGates(17, 62), chByGates(1, 8), chByGates(2, 14)]),
+      'Single Definition'
+    );
+
+    // Split: 2 disjoint components (visually crossing 26-44 and 2-14 do NOT merge)
+    assert.strictEqual(
+      determineDefinitionType([chByGates(26, 44), chByGates(2, 14)]),
+      'Split Definition'
+    );
+
+    // Triple Split: 3 disjoint components
+    assert.strictEqual(
+      determineDefinitionType([chByGates(47, 64), chByGates(21, 45), chByGates(2, 14)]),
+      'Triple Split Definition'
+    );
+
+    // Quadruple Split: 4 disjoint components (8 centers in 4 pairs)
+    assert.strictEqual(
+      determineDefinitionType([chByGates(47, 64), chByGates(26, 44), chByGates(29, 46), chByGates(30, 41)]),
+      'Quadruple Split Definition'
+    );
+  });
+
+  test('Integration channels (10-20-34-57) definition edge cases', () => {
+    // Each of the 6 Integration channels alone = Single Definition
+    for (const [g1, g2] of [[10, 20], [10, 34], [10, 57], [20, 34], [20, 57], [34, 57]]) {
+      assert.strictEqual(determineDefinitionType([chByGates(g1, g2)]), 'Single Definition',
+        `Channel ${g1}-${g2} alone should be Single Definition`);
     }
+
+    // All 4 Integration gates (10, 20, 34, 57) => all 6 channels => Single Definition
+    const allIntegration = [[10, 20], [10, 34], [10, 57], [20, 34], [20, 57], [34, 57]]
+      .map(([a, b]) => chByGates(a, b));
+    assert.strictEqual(determineDefinitionType(allIntegration), 'Single Definition');
+
+    // Integration 10-34 (G-Sacral) + 47-64 (Ajna-Head) => Split Definition
+    assert.strictEqual(
+      determineDefinitionType([chByGates(10, 34), chByGates(47, 64)]),
+      'Split Definition'
+    );
+
+    // Integration 20-34 (Throat-Sacral) + 37-40 (Solar-Heart) + 47-64 (Ajna-Head) => Triple Split
+    assert.strictEqual(
+      determineDefinitionType([chByGates(20, 34), chByGates(37, 40), chByGates(47, 64)]),
+      'Triple Split Definition'
+    );
+  });
+
+  test('real birth charts cover all 5 definition types accurately', () => {
+    // Single Definition (37-40)
+    const single = calculateHumanDesign('1911-08-06', 12.516666666666667, 0);
+    assert.strictEqual(single.definition, 'Single Definition');
+
+    // Split Definition with 3 Integration channels (10-34, 10-57, 34-57) + Ajna-Throat split
+    const splitInt = calculateHumanDesign('1959-07-06', 19, 0);
+    assert.strictEqual(splitInt.definition, 'Split Definition');
+    assert.ok(splitInt.channels.some(c => c.gates[0] === 10 && c.gates[1] === 34), 'Should include 10-34');
+
+    // Triple Split Definition (sacral-g, throat-solar-root-spleen, ajna-head)
+    const triple = calculateHumanDesign('2048-12-11', 22 + 55 / 60, 0);
+    assert.strictEqual(triple.definition, 'Triple Split Definition');
+
+    // Quadruple Split Definition (26-44, 29-46, 30-41, 47-64)
+    const quad = calculateHumanDesign('1933-09-11', 2.9, 0);
+    assert.strictEqual(quad.definition, 'Quadruple Split Definition');
   });
 });
 

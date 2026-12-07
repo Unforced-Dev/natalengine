@@ -6,6 +6,7 @@
 
 import {
   GATE_PATHS,
+  INTEGRATION_BRIDGE_PATHS,
   CENTER_SHAPES,
   GATE_CIRCLE_POSITIONS,
   VIEWBOX
@@ -374,6 +375,50 @@ export function renderBodygraph(container, data) {
       drawGatePath(gatePathsLayer, num, type, isComplete);
     }
   });
+
+  // Draw Integration bridge connecting 10/20 junction to 34/57 junction
+  const hasGate = (g) => personalityGates.has(g) || designGates.has(g);
+  const bridgeActive = (hasGate(10) || hasGate(20)) && (hasGate(34) || hasGate(57));
+  const resolveSideType = (g1, g2) => {
+    const p = personalityGates.has(g1) || personalityGates.has(g2);
+    const d = designGates.has(g1) || designGates.has(g2);
+    if (p && d) return 'both';
+    if (p) return 'personality';
+    if (d) return 'design';
+    return null;
+  };
+  const drawBridgeHalf = (pathData, activationType, activeFlag, bridgeName) => {
+    let fill = '#e5e7eb', opacity = '0.5', stroke = 'none', strokeWidth = '0';
+    if (activeFlag && activationType) {
+      fill = activationType === 'design' ? '#ef4444' : '#1f2937';
+      opacity = '1';
+      stroke = '#fbbf24';
+      strokeWidth = '3';
+      if (activationType === 'both') {
+        gatePathsLayer.appendChild(createSvgElement('path', { d: pathData, fill: '#ef4444', stroke: 'none' }));
+      }
+    }
+    gatePathsLayer.appendChild(createSvgElement('path', {
+      d: pathData,
+      fill,
+      stroke,
+      'stroke-width': strokeWidth,
+      opacity,
+      class: `gate-path integration-bridge-${bridgeName}${activeFlag ? ' complete-channel' : ''}`
+    }));
+  };
+  drawBridgeHalf(
+    bridgeActive && hasGate(10) && !hasGate(20) ? INTEGRATION_BRIDGE_PATHS.upperWith10Elbow : INTEGRATION_BRIDGE_PATHS.upper,
+    resolveSideType(10, 20),
+    bridgeActive,
+    'upper'
+  );
+  drawBridgeHalf(
+    bridgeActive && hasGate(34) && !hasGate(57) ? INTEGRATION_BRIDGE_PATHS.lowerWith34Elbow : INTEGRATION_BRIDGE_PATHS.lower,
+    resolveSideType(34, 57),
+    bridgeActive,
+    'lower'
+  );
 
   // Draw centers with labels
   Object.entries(CENTER_SHAPES).forEach(([name, centerData]) => {
