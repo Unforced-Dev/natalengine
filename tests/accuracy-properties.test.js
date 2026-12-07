@@ -11,6 +11,7 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { calculateHumanDesign } from '../src/calculators/humandesign.js';
+import { trueNodeLongitude, meanNodeLongitude } from '../src/calculators/astronomy.js';
 
 const REF = JSON.parse(readFileSync(new URL('./data/swiss-reference.json', import.meta.url), 'utf8'));
 const ARCSEC = 1 / 3600;
@@ -67,6 +68,32 @@ describe(`Swiss Ephemeris property checks (${REF.births.length} births)`, () => 
       }
     });
     assert.deepStrictEqual(bad.slice(0, 5), [], `${bad.length} nodes ≥ ¼ tone off (worst ${fmtArc(worst)})`);
+  });
+
+  test('Issue #16: osculating true node precision vs Swiss SE_TRUE_NODE across 2,000 instants', () => {
+    const errsArcsec = [];
+    let meanMaxArcmin = 0;
+    for (const b of REF.births) {
+      for (const [ms, ref] of [[b.utMs, b.pNode], [b.dUtMs, b.dNode]]) {
+        const computed = trueNodeLongitude(new Date(ms));
+        errsArcsec.push(Math.abs(sdiff(computed, ref)) * 3600);
+        const jd = ms / 86400000 + 2440587.5;
+        const meanErr = Math.abs(sdiff(meanNodeLongitude(jd), ref)) * 60;
+        if (meanErr > meanMaxArcmin) meanMaxArcmin = meanErr;
+      }
+    }
+    errsArcsec.sort((a, b) => a - b);
+    const median = errsArcsec[Math.floor(errsArcsec.length * 0.5)];
+    const p99 = errsArcsec[Math.floor(errsArcsec.length * 0.99)];
+    const max = errsArcsec[errsArcsec.length - 1];
+
+    // Measured against Swiss Ephemeris 2.10.03 SE_TRUE_NODE (1900-2050):
+    // median 3.77", p99 13.14", max 16.79" (0.0047 deg)
+    assert.ok(max < 18, `max true node error ${max.toFixed(2)}" should be < 18"`);
+    assert.ok(p99 < 15, `p99 true node error ${p99.toFixed(2)}" should be < 15"`);
+    assert.ok(median < 5, `median true node error ${median.toFixed(2)}" should be < 5"`);
+    // Confirm true node actually tracks the osculating wobble (mean diverges > 90')
+    assert.ok(meanMaxArcmin > 90, `mean node should diverge from true node by > 90', got ${meanMaxArcmin.toFixed(1)}'`);
   });
 
   test('Chart does not depend on which UTC offset expresses the birth instant', () => {

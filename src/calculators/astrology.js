@@ -7,7 +7,206 @@
  */
 
 import { parseDateComponents, daysBetween } from './utils.js';
-import { calculateBirthPositions, getZodiacSign as getSign } from './astronomy.js';
+import {
+  calculateBirthPositions,
+  calculateAscendant,
+  calculateMidheaven,
+  calculateLST,
+  obliquityOfDate,
+  getZodiacSign as getSign,
+  formatDegree
+} from './astronomy.js';
+
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+// Placidus is undefined inside the polar circles, where parts of the ecliptic never rise or set
+const PLACIDUS_MAX_LAT = 66.5607;
+
+function normalizeAngle(angle) {
+  let a = ((angle % 360) + 360) % 360;
+  if (a >= 360) a = 0;
+  return a;
+}
+
+function formatAnglePoint(longitude) {
+  const lon = normalizeAngle(longitude);
+  return {
+    longitude: lon,
+    sign: getSign(lon),
+    degree: formatDegree(lon)
+  };
+}
+
+function raToEclipticLon(raDeg, oblRad) {
+  const raRad = raDeg * DEG_TO_RAD;
+  return normalizeAngle(Math.atan2(Math.sin(raRad), Math.cos(raRad) * Math.cos(oblRad)) * RAD_TO_DEG);
+}
+
+/**
+ * Solve a single intermediate Placidus house cusp via semi-arc iteration.
+ * Returns null if the latitude/declination enters the polar circumpolar regime
+ * (|tan(phi) * tan(delta)| >= 1) or fails to converge.
+ */
+function solvePlacidusCusp(ramc, offsetDeg, factor, latRad, oblRad) {
+  let lon = raToEclipticLon(normalizeAngle(ramc + offsetDeg), oblRad);
+  const tanLat = Math.tan(latRad);
+  const sinObl = Math.sin(oblRad);
+
+  for (let i = 0; i < 100; i++) {
+    const sinDec = sinObl * Math.sin(lon * DEG_TO_RAD);
+    const cosDec = Math.sqrt(Math.max(0, 1 - sinDec * sinDec));
+    if (cosDec === 0) return null;
+    const x = tanLat * (sinDec / cosDec);
+    if (!Number.isFinite(x) || Math.abs(x) >= 1) return null;
+
+    const adDeg = Math.asin(x) * RAD_TO_DEG;
+    const nextRa = normalizeAngle(ramc + offsetDeg + factor * adDeg);
+    const nextLon = raToEclipticLon(nextRa, oblRad);
+
+    let diff = Math.abs(nextLon - lon);
+    if (diff > 180) diff = 360 - diff;
+    lon = nextLon;
+    if (diff < 1e-8) return lon;
+  }
+
+  return null;
+}
+
+/**
+ * Calculate astrological house cusps and cardinal angles.
+ *
+ * Supports:
+ * - 'whole-sign' (default): House 1 starts at 0° of the Ascendant sign,
+ *   each subsequent house spans the next complete 30° sign.
+ * - 'placidus': Time-based semi-arc trisection. Falls back cleanly to
+ *   'whole-sign' with `fallbackReason: 'polar-latitude'` above the Arctic/Antarctic
+ *   circle (|latitude| >= 66.56°) where parts of the ecliptic never rise or set,
+ *   or `fallbackReason: 'no-convergence'` if the cusp solver fails elsewhere.
+ *
+ * @param {number} jd - Julian Day number
+ * @param {number} latitude - Geographic latitude in degrees (-90 to 90)
+ * @param {number} longitude - Geographic longitude in degrees (-180 to 180, East positive)
+ * @param {('whole-sign'|'placidus')} [system='whole-sign'] - House system
+ * @returns {object} House system data with angles and 12 cusps
+ */
+export function calculateHouses(jd, latitude, longitude, system = 'whole-sign') {
+  const requested = system || 'whole-sign';
+  if (requested !== 'whole-sign' && requested !== 'placidus') {
+    throw new RangeError(`Unsupported house system "${requested}". Use "whole-sign" or "placidus".`);
+  }
+
+  const asc = normalizeAngle(calculateAscendant(jd, latitude, longitude));
+  const mc = normalizeAngle(calculateMidheaven(jd, longitude));
+  const dsc = normalizeAngle(asc + 180);
+  const ic = normalizeAngle(mc + 180);
+
+  const buildWholeSign = (fallbackReason = null) => {
+    const ascSignIdx = Math.floor(asc / 30) % 12;
+    const cusps = [];
+    for (let i = 0; i < 12; i++) {
+      const cuspLon = ((ascSignIdx + i) % 12) * 30;
+      cusps.push({
+        house: i + 1,
+        ...formatAnglePoint(cuspLon)
+      });
+    }
+    const res = {
+      system: 'whole-sign',
+      ascendant: formatAnglePoint(asc),
+      midheaven: formatAnglePoint(mc),
+      descendant: formatAnglePoint(dsc),
+      imumCoeli: formatAnglePoint(ic),
+      cusps
+    };
+    if (fallbackReason) {
+      res.requestedSystem = requested;
+      res.fallbackReason = fallbackReason;
+    }
+    return res;
+  };
+
+  if (requested === 'whole-sign') {
+    return buildWholeSign();
+  }
+
+  // Placidus fails at or beyond the polar circles where ecliptic degrees are circumpolar
+  if (Math.abs(latitude) >= PLACIDUS_MAX_LAT) {
+    return buildWholeSign('polar-latitude');
+  }
+
+  const ramc = calculateLST(jd, longitude);
+  const latRad = latitude * DEG_TO_RAD;
+  const oblRad = obliquityOfDate(jd) * DEG_TO_RAD;
+
+  const c11 = solvePlacidusCusp(ramc, 30, 1 / 3, latRad, oblRad);
+  const c12 = solvePlacidusCusp(ramc, 60, 2 / 3, latRad, oblRad);
+  const c2 = solvePlacidusCusp(ramc, 120, 2 / 3, latRad, oblRad);
+  const c3 = solvePlacidusCusp(ramc, 150, 1 / 3, latRad, oblRad);
+
+  if (c11 === null || c12 === null || c2 === null || c3 === null) {
+    return buildWholeSign('no-convergence');
+  }
+
+  const cuspLongitudes = [
+    asc,
+    c2,
+    c3,
+    ic,
+    normalizeAngle(c11 + 180),
+    normalizeAngle(c12 + 180),
+    dsc,
+    normalizeAngle(c2 + 180),
+    normalizeAngle(c3 + 180),
+    mc,
+    c11,
+    c12
+  ];
+
+  // Sanity guard: ensure all 12 cusps are finite numbers
+  if (cuspLongitudes.some(v => !Number.isFinite(v))) {
+    return buildWholeSign('no-convergence');
+  }
+
+  const cusps = cuspLongitudes.map((lon, i) => ({
+    house: i + 1,
+    ...formatAnglePoint(lon)
+  }));
+
+  return {
+    system: 'placidus',
+    ascendant: formatAnglePoint(asc),
+    midheaven: formatAnglePoint(mc),
+    descendant: formatAnglePoint(dsc),
+    imumCoeli: formatAnglePoint(ic),
+    cusps
+  };
+}
+
+/**
+ * Determine which house (1–12) an ecliptic longitude falls in given 12 cusps.
+ *
+ * @param {number} longitude - Ecliptic longitude in degrees
+ * @param {Array<{house?: number, longitude: number}|number>} cusps - 12 ordered house cusps
+ * @returns {number} House number (1–12)
+ */
+export function getHouseForLongitude(longitude, cusps) {
+  if (!Array.isArray(cusps) || cusps.length !== 12) {
+    throw new RangeError('cusps must be an array of 12 house cusps');
+  }
+  const lon = normalizeAngle(longitude);
+  const getLon = (c) => normalizeAngle(typeof c === 'number' ? c : c.longitude);
+
+  for (let i = 0; i < 12; i++) {
+    const start = getLon(cusps[i]);
+    const end = getLon(cusps[(i + 1) % 12]);
+    const span = normalizeAngle(end - start);
+    const offset = normalizeAngle(lon - start);
+    if (offset < span) {
+      return (typeof cusps[i] === 'object' && cusps[i].house) ? cusps[i].house : i + 1;
+    }
+  }
+  return 1;
+}
 
 // Zodiac signs with their date ranges (tropical zodiac)
 const ZODIAC_SIGNS = [
@@ -421,12 +620,28 @@ function calculateBalance(sunSign, moonSign, risingSign) {
 /**
  * Calculate complete Western astrology profile
  * Planetary positions from astronomy-engine (see astronomy.js)
+ *
+ * @param {string} birthDate - YYYY-MM-DD
+ * @param {number} [birthHour=12] - Decimal local hour
+ * @param {number} [timezone=0] - UTC offset in hours
+ * @param {number|null} [latitude=null] - Birth latitude
+ * @param {number|null} [longitude=null] - Birth longitude
+ * @param {object} [options={}]
+ * @param {('whole-sign'|'placidus')} [options.houseSystem='whole-sign'] - House system when location is provided
  */
-export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, latitude = null, longitude = null) {
+export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, latitude = null, longitude = null, options = {}) {
   const { year, month, day } = parseDateComponents(birthDate);
+  const hasLocation = latitude != null && longitude != null;
+  const houseSystem = options?.houseSystem || 'whole-sign';
 
   // Planetary positions from astronomy-engine
-  const positions = calculateBirthPositions(year, month, day, birthHour, timezone, latitude, longitude);
+  const positions = calculateBirthPositions(year, month, day, birthHour, timezone, hasLocation ? latitude : null, hasLocation ? longitude : null);
+
+  // Compute houses when birth location is provided
+  const houses = hasLocation
+    ? calculateHouses(positions.julianDay, latitude, longitude, houseSystem)
+    : null;
+  const houseOf = (lon) => (houses ? { house: getHouseForLongitude(lon, houses.cusps) } : {});
 
   // Helper to get zodiac info for a planet
   const getZodiacInfo = (signName) => ZODIAC_SIGNS.find(s => s.name === signName);
@@ -440,6 +655,7 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
     sign: moonZodiac,
     degree: positions.moon.degree,
     longitude: positions.moon.longitude,
+    ...houseOf(positions.moon.longitude),
     note: 'Calculated with astronomy-engine (VSOP87)',
     warning: false
   };
@@ -469,48 +685,56 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: getZodiacInfo(positions.mercury.sign),
       degree: positions.mercury.degree,
       longitude: positions.mercury.longitude,
+      ...houseOf(positions.mercury.longitude),
       meaning: 'Communication, thinking, learning style'
     },
     venus: {
       sign: getZodiacInfo(positions.venus.sign),
       degree: positions.venus.degree,
       longitude: positions.venus.longitude,
+      ...houseOf(positions.venus.longitude),
       meaning: 'Love, beauty, values, pleasure'
     },
     mars: {
       sign: getZodiacInfo(positions.mars.sign),
       degree: positions.mars.degree,
       longitude: positions.mars.longitude,
+      ...houseOf(positions.mars.longitude),
       meaning: 'Action, drive, passion, energy'
     },
     jupiter: {
       sign: getZodiacInfo(positions.jupiter.sign),
       degree: positions.jupiter.degree,
       longitude: positions.jupiter.longitude,
+      ...houseOf(positions.jupiter.longitude),
       meaning: 'Growth, expansion, luck, wisdom'
     },
     saturn: {
       sign: getZodiacInfo(positions.saturn.sign),
       degree: positions.saturn.degree,
       longitude: positions.saturn.longitude,
+      ...houseOf(positions.saturn.longitude),
       meaning: 'Discipline, structure, lessons, limits'
     },
     uranus: {
       sign: getZodiacInfo(positions.uranus.sign),
       degree: positions.uranus.degree,
       longitude: positions.uranus.longitude,
+      ...houseOf(positions.uranus.longitude),
       meaning: 'Innovation, rebellion, sudden change'
     },
     neptune: {
       sign: getZodiacInfo(positions.neptune.sign),
       degree: positions.neptune.degree,
       longitude: positions.neptune.longitude,
+      ...houseOf(positions.neptune.longitude),
       meaning: 'Dreams, intuition, spirituality, illusion'
     },
     pluto: {
       sign: getZodiacInfo(positions.pluto.sign),
       degree: positions.pluto.degree,
       longitude: positions.pluto.longitude,
+      ...houseOf(positions.pluto.longitude),
       meaning: 'Transformation, power, death/rebirth'
     }
   };
@@ -521,12 +745,14 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: getZodiacInfo(positions.northNode.sign),
       degree: positions.northNode.degree,
       longitude: positions.northNode.longitude,
+      ...houseOf(positions.northNode.longitude),
       meaning: 'Soul purpose, destiny, growth direction'
     },
     south: {
       sign: getZodiacInfo(positions.southNode.sign),
       degree: positions.southNode.degree,
       longitude: positions.southNode.longitude,
+      ...houseOf(positions.southNode.longitude),
       meaning: 'Past life gifts, comfort zone, release'
     }
   };
@@ -551,6 +777,7 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: sunSign,
       degree: positions.sun.degree,
       longitude: positions.sun.longitude,
+      ...houseOf(positions.sun.longitude),
       meaning: 'Your core identity, ego, and life force'
     },
     moon: {
@@ -564,6 +791,7 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
     planets,
     nodes,
     midheaven,
+    houses,
     aspects: majorAspects,
     allAspects: aspects,
     balance,
@@ -571,7 +799,7 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
     summary: `You are a ${sunSign.name} with ${moonSign.sign.name} Moon and ${risingSign.sign.name} Rising`,
     useEphemeris: true, // We're using accurate calculations now
     julianDay: positions.julianDay,
-    hasLocation: latitude !== null && longitude !== null,
+    hasLocation,
     note: 'Calculated with astronomy-engine (VSOP87); angles from sidereal time (Meeus)'
   };
 }

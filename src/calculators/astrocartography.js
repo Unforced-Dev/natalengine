@@ -10,16 +10,30 @@
  * - ASC lines: Planet's ecliptic longitude = local Ascendant
  * - DSC lines: Planet's ecliptic longitude = local Descendant (ASC + 180°)
  *
+ * Zodiac Invariance:
+ * Astrocartography lines (MC, IC, ASC, DSC) are physical horizon and meridian
+ * curves on Earth determined by each planet's celestial position relative to
+ * Greenwich Sidereal Time. They are strictly invariant to Tropical vs Sidereal
+ * zodiac labels (subtracting an ayanamsa shifts both planet and angle equally),
+ * so one calculation serves both Western Tropical and Vedic/Sidereal profiles.
+ *
  * Reference: https://www.astro.com/astrowiki/en/Astrocartography
  */
 
-import { calculateBirthPositions, calculateAscendant, calculateMidheaven, dateToJulianDay } from './astronomy.js';
+import {
+  calculateBirthPositions,
+  calculateAscendant,
+  calculateMidheaven,
+  calculateGMST,
+  calculateLST,
+  obliquityOfDate,
+  dateToJulianDay
+} from './astronomy.js';
 import { parseDateComponents } from './utils.js';
 
 // Constants
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
-const OBLIQUITY = 23.4393; // Mean obliquity of the ecliptic (J2000.0)
 
 // Planet display info for lines
 const PLANET_INFO = {
@@ -77,10 +91,10 @@ function normalizeAngle(angle) {
  * Given a target MC (planet's longitude), solve for LST, then longitude.
  *
  * @param {number} planetLongitude - Planet's ecliptic longitude
- * @param {number} gmst - Greenwich Mean Sidereal Time
+ * @param {number} gst - Greenwich apparent sidereal time (degrees)
  * @returns {number} Geographic longitude where planet is on MC
  */
-function findMCLongitude(planetLongitude, gmst) {
+function findMCLongitude(planetLongitude, gst, obliquity) {
   // MC = atan2(sin(LST), cos(LST) * cos(obliquity))
   // We need to find LST such that MC = planetLongitude
   //
@@ -90,7 +104,7 @@ function findMCLongitude(planetLongitude, gmst) {
   // LST = atan(tan(MC) * cos(obliquity))
 
   const mcRad = planetLongitude * DEG_TO_RAD;
-  const oblRad = OBLIQUITY * DEG_TO_RAD;
+  const oblRad = obliquity * DEG_TO_RAD;
 
   // Calculate the LST that produces this MC
   // Using atan2 for proper quadrant handling
@@ -117,8 +131,8 @@ function findMCLongitude(planetLongitude, gmst) {
 
   adjustedLst = normalizeAngle(adjustedLst);
 
-  // Geographic longitude = LST - GMST
-  let geoLon = adjustedLst - gmst;
+  // Geographic longitude = LST - GST
+  let geoLon = adjustedLst - gst;
 
   // Normalize to -180 to 180
   if (geoLon > 180) geoLon -= 360;
@@ -139,10 +153,10 @@ function findMCLongitude(planetLongitude, gmst) {
  * @param {number} lst - Local Sidereal Time at the test longitude
  * @returns {number|null} Latitude where planet is on ASC, or null if no solution
  */
-function findASCLatitude(planetLongitude, lst) {
+function findASCLatitude(planetLongitude, lst, obliquity) {
   const ascRad = planetLongitude * DEG_TO_RAD;
   const lstRad = lst * DEG_TO_RAD;
-  const oblRad = OBLIQUITY * DEG_TO_RAD;
+  const oblRad = obliquity * DEG_TO_RAD;
 
   // tan(ASC) = cos(LST) / -(sin(ε) * tan(φ) + cos(ε) * sin(LST))
   // Let tanASC = tan(ASC), then:
@@ -171,7 +185,7 @@ function findASCLatitude(planetLongitude, lst) {
   let lat = Math.atan(tanPhi) * RAD_TO_DEG;
 
   // Verify the solution by calculating ASC at this latitude
-  const calcASC = calculateAscendantDirect(lst, lat);
+  const calcASC = calculateAscendantDirect(lst, lat, obliquity);
   let diff = Math.abs(normalizeAngle(calcASC) - normalizeAngle(planetLongitude));
   if (diff > 180) diff = 360 - diff;
 
@@ -180,7 +194,7 @@ function findASCLatitude(planetLongitude, lst) {
     lat = -lat;
 
     // Verify again
-    const calcASC2 = calculateAscendantDirect(lst, lat);
+    const calcASC2 = calculateAscendantDirect(lst, lat, obliquity);
     let diff2 = Math.abs(normalizeAngle(calcASC2) - normalizeAngle(planetLongitude));
     if (diff2 > 180) diff2 = 360 - diff2;
 
@@ -200,10 +214,10 @@ function findASCLatitude(planetLongitude, lst) {
 /**
  * Calculate Ascendant directly from LST and latitude
  */
-function calculateAscendantDirect(lst, latitude) {
+function calculateAscendantDirect(lst, latitude, obliquity) {
   const lstRad = lst * DEG_TO_RAD;
   const latRad = latitude * DEG_TO_RAD;
-  const oblRad = OBLIQUITY * DEG_TO_RAD;
+  const oblRad = obliquity * DEG_TO_RAD;
 
   const y = Math.cos(lstRad);
   const x = -(Math.sin(oblRad) * Math.tan(latRad) + Math.cos(oblRad) * Math.sin(lstRad));
@@ -220,18 +234,18 @@ function calculateAscendantDirect(lst, latitude) {
  * MC lines are meridians (constant longitude) - they run pole to pole.
  *
  * @param {number} planetLongitude - Planet's ecliptic longitude
- * @param {number} gmst - Greenwich Mean Sidereal Time at birth
+ * @param {number} gst - Greenwich apparent sidereal time at birth (degrees)
  * @param {string} angleType - 'MC' or 'IC'
  * @returns {Object} Line data with points
  */
-function calculateMeridianLine(planetLongitude, gmst, angleType) {
+function calculateMeridianLine(planetLongitude, gst, angleType, obliquity) {
   // For IC, add 180° to the planet longitude
   const targetLongitude = angleType === 'IC'
     ? normalizeAngle(planetLongitude + 180)
     : planetLongitude;
 
   // Find the geographic longitude where this planet is on MC
-  const geoLon = findMCLongitude(targetLongitude, gmst);
+  const geoLon = findMCLongitude(targetLongitude, gst, obliquity);
 
   // MC/IC lines run from pole to pole at constant longitude
   const points = [];
@@ -252,11 +266,11 @@ function calculateMeridianLine(planetLongitude, gmst, angleType) {
  * ASC lines are curves that vary by latitude.
  *
  * @param {number} planetLongitude - Planet's ecliptic longitude
- * @param {number} gmst - Greenwich Mean Sidereal Time at birth
+ * @param {number} gst - Greenwich apparent sidereal time at birth (degrees)
  * @param {string} angleType - 'ASC' or 'DSC'
  * @returns {Object} Line data with points
  */
-function calculateHorizonLine(planetLongitude, gmst, angleType) {
+function calculateHorizonLine(planetLongitude, gst, angleType, obliquity) {
   // For DSC, add 180° to the planet longitude
   const targetLongitude = angleType === 'DSC'
     ? normalizeAngle(planetLongitude + 180)
@@ -267,10 +281,10 @@ function calculateHorizonLine(planetLongitude, gmst, angleType) {
   // Scan across all longitudes to find where ASC = planet longitude
   for (let lon = -180; lon <= 180; lon += 2) {
     // Calculate LST at this longitude
-    const lst = normalizeAngle(gmst + lon);
+    const lst = normalizeAngle(gst + lon);
 
     // Find latitude where ASC equals target
-    const lat = findASCLatitude(targetLongitude, lst);
+    const lat = findASCLatitude(targetLongitude, lst, obliquity);
 
     if (lat !== null && lat >= -80 && lat <= 80) {
       points.push({ lat, lon });
@@ -310,15 +324,13 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
   // Get planetary positions at birth
   const positions = calculateBirthPositions(year, month, day, birthHour, timezone);
 
-  // Calculate GMST at birth time
   const jd = positions.julianDay;
 
-  // GMST calculation
-  const T = (jd - 2451545.0) / 36525;
-  const T2 = T * T;
-  const T3 = T2 * T;
-  let gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T2 - T3 / 38710000;
-  gmst = normalizeAngle(gmst);
+  // Same frame as the natal angles (astronomy.js): apparent sidereal time and
+  // true obliquity of date, so a planet on the natal MC sits on its MC line.
+  const gmst = calculateGMST(jd);
+  const gast = calculateLST(jd, 0);
+  const obliquity = obliquityOfDate(jd);
 
   const lines = [];
 
@@ -332,7 +344,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // MC line
     if (angles.includes('MC')) {
-      const mcLine = calculateMeridianLine(planetLon, gmst, 'MC');
+      const mcLine = calculateMeridianLine(planetLon, gast, 'MC', obliquity);
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -349,7 +361,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // IC line
     if (angles.includes('IC')) {
-      const icLine = calculateMeridianLine(planetLon, gmst, 'IC');
+      const icLine = calculateMeridianLine(planetLon, gast, 'IC', obliquity);
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -366,7 +378,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // ASC line
     if (angles.includes('ASC')) {
-      const ascLine = calculateHorizonLine(planetLon, gmst, 'ASC');
+      const ascLine = calculateHorizonLine(planetLon, gast, 'ASC', obliquity);
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -383,7 +395,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // DSC line
     if (angles.includes('DSC')) {
-      const dscLine = calculateHorizonLine(planetLon, gmst, 'DSC');
+      const dscLine = calculateHorizonLine(planetLon, gast, 'DSC', obliquity);
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -408,7 +420,9 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
       time: birthHour,
       timezone,
       julianDay: jd,
-      gmst
+      gmst,
+      gast,
+      obliquity
     },
     positions: {
       sun: positions.sun,
@@ -425,7 +439,11 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
     lines,
     parans,
     lineCount: lines.length,
-    note: 'Lines show where each planet is angular (on ASC, DSC, MC, or IC) at the birth moment'
+    referenceFrame: {
+      zodiacInvariant: true,
+      explanation: 'MC/IC (meridian) and ASC/DSC (horizon) lines are physical Earth-sky curves determined by planetary positions and Greenwich Sidereal Time. They are invariant to Tropical vs Sidereal zodiac labels.'
+    },
+    note: 'Lines show where each planet is angular (on ASC, DSC, MC, or IC) at the birth moment; physical curves are invariant to Tropical vs Sidereal zodiac labels'
   };
 }
 

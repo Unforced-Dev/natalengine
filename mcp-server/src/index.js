@@ -21,7 +21,9 @@ import {
 
 // Import calculators from parent directory
 import calculateAstrology from '../../src/calculators/astrology.js';
+import calculateAstrologyTransits from '../../src/calculators/astrology-transits.js';
 import calculateHumanDesign, { calculateGeneKeys } from '../../src/calculators/humandesign.js';
+import calculateFullProfile from '../../src/calculators/profile.js';
 import { calculateBirthPositions } from '../../src/calculators/astronomy.js';
 
 // Tool definitions
@@ -51,6 +53,11 @@ const TOOLS = [
         timezone: {
           type: "number",
           description: "UTC timezone offset in hours (e.g., -5 for EST, -8 for PST). If not provided, estimated from longitude."
+        },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "House system when location is provided: 'whole-sign' (default) or 'placidus'."
         }
       },
       required: ["birth_date"]
@@ -58,7 +65,7 @@ const TOOLS = [
   },
   {
     name: "calculate_astrology",
-    description: "Calculate Western natal astrology chart including Sun, Moon, Rising signs, all planetary positions, aspects, elements, and modalities.",
+    description: "Calculate Western natal astrology chart including Sun, Moon, Rising signs, Whole Sign or Placidus houses, all planetary positions with house placements, aspects, elements, and modalities.",
     inputSchema: {
       type: "object",
       properties: {
@@ -81,6 +88,62 @@ const TOOLS = [
         timezone: {
           type: "number",
           description: "UTC timezone offset in hours"
+        },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "House system when location is provided: 'whole-sign' (default) or 'placidus'."
+        }
+      },
+      required: ["birth_date"]
+    }
+  },
+  {
+    name: "calculate_astrology_transits",
+    description: "Calculate Western astrological transits for a natal chart at a target date/time, including Tropical (and optional Sidereal) positions, major transit-to-natal aspects with orb/exactness/applying status, and transit houses.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        birth_date: { type: "string", description: "Birth date in YYYY-MM-DD format" },
+        birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
+        latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
+        longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
+        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "Natal house system for transit house placements: 'whole-sign' (default) or 'placidus'."
+        },
+        transit_date: { type: "string", description: "Target transit date: YYYY-MM-DD (local noon), YYYY-MM-DDTHH:MM (local time), or an ISO instant with Z/±HH:MM. Defaults to now." },
+        transit_timezone: { type: "number", description: "UTC offset in hours at the transit place and date, used for transit_date without an offset. Defaults to the birth timezone." },
+        include_sidereal: { type: "boolean", description: "Include Lahiri Sidereal positions alongside Tropical." }
+      },
+      required: ["birth_date"]
+    }
+  },
+  {
+    name: "calculate_full_profile",
+    description: "Calculate a woven multi-system profile across Human Design, Gene Keys, Western Tropical Astrology (with Whole Sign or Placidus houses), Sidereal/Vedic Astrology, and Astrocartography.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        birth_date: { type: "string", description: "Birth date in YYYY-MM-DD format" },
+        birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
+        latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
+        longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
+        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "House system: 'whole-sign' (default) or 'placidus'."
+        },
+        systems: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: ["human_design", "gene_keys", "tropical", "sidereal", "astrocartography"]
+          },
+          description: "Systems to include. Defaults to all five."
         }
       },
       required: ["birth_date"]
@@ -191,7 +254,8 @@ async function handleCalculateStarchart(args) {
     birthHour,
     timezone,
     args.latitude,
-    args.longitude
+    args.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
   );
 
   const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone);
@@ -212,6 +276,7 @@ async function handleCalculateStarchart(args) {
       planets: astrology.planets,
       nodes: astrology.nodes,
       midheaven: astrology.midheaven,
+      houses: astrology.houses,
       balance: astrology.balance,
       bigThree: astrology.bigThree
     },
@@ -219,6 +284,7 @@ async function handleCalculateStarchart(args) {
       type: humanDesign.type,
       authority: humanDesign.authority,
       profile: humanDesign.profile,
+      definition: humanDesign.definition,
       incarnation_cross: humanDesign.incarnationCross,
       centers: humanDesign.centers,
       channels: humanDesign.channels,
@@ -242,8 +308,72 @@ async function handleCalculateAstrology(args) {
     birthHour,
     timezone,
     args.latitude,
-    args.longitude
+    args.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
   );
+}
+
+async function handleCalculateAstrologyTransits(args) {
+  const birthHour = parseTime(args.birth_time);
+  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+
+  const natal = calculateAstrology(
+    args.birth_date,
+    birthHour,
+    timezone,
+    args.latitude,
+    args.longitude,
+    { houseSystem: args.house_system || 'whole-sign' }
+  );
+
+  return calculateAstrologyTransits(
+    natal,
+    args.transit_date ?? new Date(),
+    args.transit_timezone ?? timezone,
+    { includeSidereal: !!args.include_sidereal }
+  );
+}
+
+async function handleCalculateFullProfile(args) {
+  const birthHour = parseTime(args.birth_time);
+  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+
+  const profile = calculateFullProfile(
+    args.birth_date,
+    birthHour,
+    timezone,
+    args.latitude ?? null,
+    args.longitude ?? null,
+    {
+      systems: args.systems,
+      houseSystem: args.house_system || 'whole-sign'
+    }
+  );
+
+  if (profile.astrocartography) {
+    profile.astrocartography = {
+      birthInfo: profile.astrocartography.birthInfo,
+      lineCount: profile.astrocartography.lineCount,
+      referenceFrame: profile.astrocartography.referenceFrame,
+      lines: profile.astrocartography.lines.map(line => ({
+        planet: line.planetName,
+        symbol: line.planetSymbol,
+        angle: line.angle,
+        type: line.type,
+        longitude: line.longitude,
+        interpretation: line.interpretation,
+        pointCount: line.points?.length || 0
+      })),
+      parans: profile.astrocartography.parans.map(p => ({
+        crossing: `${p.planet1Name} ${p.angle1} × ${p.planet2Name} ${p.angle2}`,
+        location: { lat: Math.round(p.lat * 10) / 10, lon: Math.round(p.lon * 10) / 10 },
+        interpretation: p.interpretation
+      })),
+      note: profile.astrocartography.note
+    };
+  }
+
+  return profile;
 }
 
 async function handleCalculateHumanDesign(args) {
@@ -281,7 +411,7 @@ async function handleGetPlanetaryPositions(args) {
 const server = new Server(
   {
     name: "starchart",
-    version: "0.1.0"
+    version: "1.7.0"
   },
   {
     capabilities: {
@@ -308,6 +438,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         break;
       case "calculate_astrology":
         result = await handleCalculateAstrology(args);
+        break;
+      case "calculate_astrology_transits":
+        result = await handleCalculateAstrologyTransits(args);
+        break;
+      case "calculate_full_profile":
+        result = await handleCalculateFullProfile(args);
         break;
       case "calculate_human_design":
         result = await handleCalculateHumanDesign(args);
