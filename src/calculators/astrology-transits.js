@@ -62,7 +62,7 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
   if (typeof transitDate === 'string') {
     const m = DATE_RE.exec(transitDate.trim());
     if (!m) {
-      throw new RangeError(`Invalid transitDate "${transitDate}": use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM]`);
+      throw new RangeError(`Invalid transitDate "${transitDate}": use YYYY-MM-DD (month/day may be unpadded) or YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM]`);
     }
     const year = +m[1];
     const month = +m[2];
@@ -78,15 +78,13 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
     }
     if (m[7]) {
       // Explicit offset or Z: the string names an exact instant
-      const utMs = Date.parse(transitDate.trim().replace(' ', 'T'));
-      if (!Number.isFinite(utMs)) throw new RangeError(`Invalid transitDate "${transitDate}"`);
-      return { utMs, dateStr };
+      const off = m[7] === 'Z' ? 0
+        : (m[7][0] === '-' ? -1 : 1) * (+m[7].slice(1, 3) + +m[7].slice(-2) / 60);
+      const h = +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0);
+      return { utMs: localToUtcMs(year, month, day, h, off), dateStr };
     }
     // No offset: local wall time at `timezone`, never the host's zone
     const hour = m[4] != null ? +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0) : (transitHour ?? 12);
-    if (typeof timezone !== 'number' || !Number.isFinite(timezone) || Math.abs(timezone) > 14) {
-      throw new RangeError(`Invalid timezone ${JSON.stringify(timezone)}: use a UTC offset in hours between -14 and 14`);
-    }
     if (typeof hour !== 'number' || !Number.isFinite(hour) || hour < 0 || hour >= 24) {
       throw new RangeError(`Invalid transitHour ${JSON.stringify(hour)}: use a decimal hour from 0 to under 24`);
     }
@@ -130,9 +128,9 @@ function extractNatalPoints(natalChart) {
  * @param {Date|string} [transitDate=new Date()] - Target transit: Date, YYYY-MM-DD (local noon or
  *   options.transitHour), YYYY-MM-DDTHH:MM[:SS] (local time at `timezone`), or with Z/±HH:MM (exact instant).
  *   Result `transitDate` is the date as written; for Date input, the UTC date.
- * @param {number} [timezone=0] - UTC offset in hours (used when transitDate is a YYYY-MM-DD string)
+ * @param {number} [timezone=0] - UTC offset in hours (null = 0), used for date strings without Z/±HH:MM
  * @param {object} [options={}]
- * @param {number} [options.transitHour=12] - Decimal local hour when transitDate is YYYY-MM-DD
+ * @param {number} [options.transitHour=12] - Decimal local hour when transitDate is a date only (a time in the string wins)
  * @param {boolean} [options.includeSidereal=false] - Include Lahiri Sidereal longitude/Rashi/Nakshatra
  * @param {string[]} [options.transitPlanets] - Subset of transiting bodies to include
  * @param {string[]} [options.natalPoints] - Subset of natal points to check aspects against
@@ -153,7 +151,11 @@ export function calculateAstrologyTransits(
     orbs = null
   } = options || {};
 
-  const { utMs, dateStr } = resolveTransitInstant(transitDate, timezone, transitHour);
+  const tz = timezone ?? 0;
+  if (typeof tz !== 'number' || !Number.isFinite(tz) || Math.abs(tz) > 14) {
+    throw new RangeError(`Invalid timezone ${JSON.stringify(timezone)}: use a UTC offset in hours between -14 and 14`);
+  }
+  const { utMs, dateStr } = resolveTransitInstant(transitDate, tz, transitHour);
 
   // Evaluate at t and t + 1 hour for each body's signed speed (retrograde, applying)
   const posNow = calculatePositionsAtUtc(utMs);
