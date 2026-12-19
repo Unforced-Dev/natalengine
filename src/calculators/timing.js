@@ -246,6 +246,9 @@ function classifySignificance(transitPlanet, aspectDef, natalPoint) {
 
 const SIGNIFICANCE_RANK = { major: 3, notable: 2, background: 1 };
 
+/** Largest scan window each way, in days. The scan is synchronous; a cap keeps one call from hanging the MCP server. */
+export const MAX_WINDOW_DAYS = 730;
+
 /**
  * Calculate Timing Windows across Western/Sidereal Transit Arcs, Vedic
  * Vimshottari Dasha (Maha/Antar/Pratyantar), Human Design sky & electromagnetic
@@ -281,11 +284,11 @@ export function calculateTimingWindows(
     ayanamsa
   } = options || {};
 
-  if (!Number.isFinite(windowDaysBefore) || windowDaysBefore < 0) {
-    throw new RangeError(`Invalid windowDaysBefore: ${windowDaysBefore}`);
+  if (!Number.isFinite(windowDaysBefore) || windowDaysBefore < 0 || windowDaysBefore > MAX_WINDOW_DAYS) {
+    throw new RangeError(`Invalid windowDaysBefore: ${windowDaysBefore} (must be 0 to ${MAX_WINDOW_DAYS} days)`);
   }
-  if (!Number.isFinite(windowDaysAfter) || windowDaysAfter < 0) {
-    throw new RangeError(`Invalid windowDaysAfter: ${windowDaysAfter}`);
+  if (!Number.isFinite(windowDaysAfter) || windowDaysAfter < 0 || windowDaysAfter > MAX_WINDOW_DAYS) {
+    throw new RangeError(`Invalid windowDaysAfter: ${windowDaysAfter} (must be 0 to ${MAX_WINDOW_DAYS} days)`);
   }
   if (!Number.isFinite(orb) || orb <= 0 || orb > 15) {
     throw new RangeError(`Invalid orb: ${orb} (must be > 0 and <= 15)`);

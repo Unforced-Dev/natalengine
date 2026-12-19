@@ -227,8 +227,8 @@ const TOOLS = [
         longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
         timezone: { type: "number", description: "UTC timezone offset in hours (-12 to +14)" },
         target_date: { type: "string", description: "Target date (YYYY-MM-DD or ISO-8601). Defaults to today." },
-        window_days_before: { type: "number", description: "Days before target_date to scan (default: 45)" },
-        window_days_after: { type: "number", description: "Days after target_date to scan (default: 90)" },
+        window_days_before: { type: "number", minimum: 0, maximum: 730, description: "Days before target_date to scan, 0 to 730 (default: 45)" },
+        window_days_after: { type: "number", minimum: 0, maximum: 730, description: "Days after target_date to scan, 0 to 730 (default: 90)" },
         orb: { type: "number", description: "Transit aspect orb in degrees (default: 2.0)" },
         house_system: {
           type: "string",

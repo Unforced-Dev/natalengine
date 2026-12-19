@@ -24,14 +24,14 @@ export const FRAME_SCHEMA_PROPERTIES = {
   frame: {
     type: 'string',
     enum: ['tropical', 'sidereal'],
-    description: "Zodiac reference frame: 'tropical' (default) or 'sidereal'. When 'sidereal', ayanamsa is required."
+    description: "Zodiac reference frame: 'tropical' (default) or 'sidereal'. When 'sidereal', ayanamsa is required. Giving ayanamsa without frame implies 'sidereal'."
   },
   ayanamsa: {
     anyOf: [
       { type: 'string', enum: VALID_AYANAMSA_IDS },
       { type: 'number' }
     ],
-    description: "Ayanamsa for 'sidereal' frame: 'lahiri', 'fagan-bradley', 'true-sidereal-midpoint', or a fixed degree number. Required when frame is 'sidereal'."
+    description: "Ayanamsa for 'sidereal' frame: 'lahiri', 'fagan-bradley', 'true-sidereal-midpoint', or a fixed degree number. Required when frame is 'sidereal'; given alone, it implies frame 'sidereal'."
   }
 };
 
@@ -50,7 +50,8 @@ export function validateDetailArg(detail) {
 }
 
 export function extractFrameOptions(args) {
-  const frame = args?.frame ?? 'tropical';
+  // An ayanamsa alone implies sidereal, as in transitFrameOptions (ayanamsa.js).
+  const frame = args?.frame ?? (args?.ayanamsa != null ? 'sidereal' : 'tropical');
   if (frame !== 'tropical' && frame !== 'sidereal') {
     throw new Error(`Invalid frame "${frame}": must be 'tropical' or 'sidereal'`);
   }

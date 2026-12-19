@@ -36,6 +36,8 @@ Sidereal HD/GK/Astrology frames, Gene Keys structural completeness & IP hygiene,
 - **Transits follow the natal chart's frame.** `calculateAstrologyTransits` and `calculateHDTransits` take the frame from `natalChart.meta.frame` (built-in id, numeric or custom object). An explicit `frame`/`ayanamsa` that differs from the natal chart now throws `RangeError` instead of comparing points in two zodiacs. `applying` uses tropical speed, so it is right for retrograde bodies in a sidereal run.
 - **`calculateTransitGates(date: Date, timezone)`** treats a `Date` as an absolute instant; `timezone` applies only to date strings (it was applied twice before).
 - **Ashtakoota Gana**: Deva + Rakshasa scores 1, Manushya + Rakshasa 0 (they were swapped). Result carries `method` naming the symmetric variant.
+- **Timing window cap**: `windowDaysBefore` and `windowDaysAfter` in `calculateTimingWindows` (MCP `window_days_before`/`window_days_after`) must be 0 to 730 days (`MAX_WINDOW_DAYS`); larger values throw `RangeError` instead of hanging the MCP server.
+- **MCP `ayanamsa` alone implies sidereal**: a tool call with `ayanamsa` and no `frame` now computes in the sidereal frame (it was silently tropical), matching how transits treat an ayanamsa.
 - **Timing arcs**: Moon and other fast bodies that jump across the orb between samples get their real entry/exit times; `transitHouse` is the house at `peakDate`.
 
 - **Gene Keys IP Hygiene (`genekeys.com` Terms §22 compliance)**:

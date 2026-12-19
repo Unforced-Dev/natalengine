@@ -274,8 +274,8 @@ console.log(sidHD.meta.frame); // { zodiac: 'sidereal', ayanamsa: 'true-sidereal
 // Timing Cycles Engine (transit arcs with retrograde multi-hits + Maha/Antar/Pratyantar Dasha + HD transits + convergence)
 const timing = calculateTimingWindows('1990-06-15', 14.5, -5, 40.7128, -74.006, {
   targetDate: '2026-06-15',
-  windowDaysBefore: 45,
-  windowDaysAfter: 90,
+  windowDaysBefore: 45, // 0 to 730
+  windowDaysAfter: 90,  // 0 to 730
   orb: 2.0
 });
 console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.convergence);
@@ -286,7 +286,7 @@ console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.converge
 | Tool | Description |
 |------|-------------|
 | `calculate_full_profile` | Unified woven multi-system profile (`detail`: `'compact' \| 'standard' \| 'full'`, `frame`/`ayanamsa`, `gene_keys_labels` opt-in) |
-| `get_timing_windows` | Multi-month transit arcs (entry/peak/retrograde/exit), Maha/Antar/Pratyantar Dasha, HD sky/electromagnetic transits, convergence (`detail` supported) |
+| `get_timing_windows` | Multi-month transit arcs (entry/peak/retrograde/exit), Maha/Antar/Pratyantar Dasha, HD sky/electromagnetic transits, convergence (`detail` supported; `window_days_before`/`window_days_after` 0 to 730) |
 | `compare_bonds` | Cross-system relationship bond comparison (HD composite + electromagnetic, GK programming partners & rings, Astrology synastry, Vedic Ashtakoota 36-pt; `detail` supported) |
 | `calculate_natal_chart` | Complete profile (Astrology, Vedic, Human Design, Gene Keys) with `frame`/`ayanamsa` |
 | `calculate_astrology` | Natal astrology chart (Tropical or Sidereal frame) with Whole Sign or Placidus houses |
