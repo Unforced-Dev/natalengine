@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { calculateTimingWindows, MAX_WINDOW_DAYS } from '../src/calculators/timing.js';
+import { calculateTimingWindows } from '../src/calculators/timing.js';
 import { extractFrameOptions } from '../src/mcp/formatters.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,10 +51,6 @@ function runMcp(script, calls) {
 }
 
 describe('N1: timing window cap', () => {
-  test('MAX_WINDOW_DAYS is 730', () => {
-    assert.equal(MAX_WINDOW_DAYS, 730);
-  });
-
   test('rejects windowDaysBefore or windowDaysAfter above 730', () => {
     const opts = { targetDate: '2026-06-15', planets: ['saturn'] };
     assert.throws(() => calculateTimingWindows(...BIRTH, { ...opts, windowDaysBefore: 731 }), RangeError);

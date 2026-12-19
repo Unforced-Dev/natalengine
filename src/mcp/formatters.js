@@ -50,7 +50,7 @@ export function validateDetailArg(detail) {
 }
 
 export function extractFrameOptions(args) {
-  // An ayanamsa alone implies sidereal, as in transitFrameOptions (ayanamsa.js).
+  // An ayanamsa alone implies sidereal, as transitFrameOptions (ayanamsa.js) does.
   const frame = args?.frame ?? (args?.ayanamsa != null ? 'sidereal' : 'tropical');
   if (frame !== 'tropical' && frame !== 'sidereal') {
     throw new Error(`Invalid frame "${frame}": must be 'tropical' or 'sidereal'`);
