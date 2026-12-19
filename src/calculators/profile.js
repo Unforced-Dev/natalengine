@@ -2,15 +2,19 @@
  * Woven Cross-System Profile Calculator
  *
  * Computes all requested wisdom systems for a single birth moment once cleanly
- * (Human Design, Gene Keys, Western Tropical Astrology with houses, Sidereal/Vedic
+ * (Human Design, Gene Keys, Western/Sidereal Astrology with houses, Vedic
  * Astrology, and Astrocartography) and builds a unified `woven` cross-reference
  * joining every planet across all active lenses.
  */
 
 import calculateAstrology, { getHouseForLongitude } from './astrology.js';
-import calculateHumanDesign, { calculateGeneKeys, GENE_KEY_SPECTRUM } from './humandesign.js';
+import calculateHumanDesign, {
+  calculateGeneKeys,
+  GENE_KEY_SPECTRUM,
+  getCodonRing,
+  getProgrammingPartner
+} from './humandesign.js';
 import calculateVedic, {
-  calculateLahiriAyanamsa,
   tropicalToSidereal,
   getRashi,
   getNakshatra,
@@ -18,6 +22,7 @@ import calculateVedic, {
 } from './vedic.js';
 import calculateAstroCartography, { getLocationReport } from './astrocartography.js';
 import { calculateBirthPositions, getZodiacSign, formatDegree } from './astronomy.js';
+import { resolveFrame, ayanamsaOffset } from './ayanamsa.js';
 import { parseDateComponents } from './utils.js';
 
 export const PROFILE_SYSTEMS = [
@@ -56,23 +61,34 @@ const VEDIC_KEY_MAP = {
   southNode: 'ketu'
 };
 
-function geneKeyEntry(gateActivation) {
+function geneKeyEntry(gateActivation, labels = false) {
   if (!gateActivation?.gate) return undefined;
   const key = gateActivation.gate;
-  const spectrum = GENE_KEY_SPECTRUM[key] || ['Shadow', 'Gift', 'Siddhi'];
-  return {
+  const entry = {
     key,
     line: gateActivation.line ?? null,
-    shadow: spectrum[0],
-    gift: spectrum[1],
-    siddhi: spectrum[2]
+    programmingPartner: getProgrammingPartner(key),
+    codonRing: getCodonRing(key, { labels })
   };
+  if (labels) {
+    const spectrum = GENE_KEY_SPECTRUM[key] || ['Shadow', 'Gift', 'Siddhi'];
+    entry.shadow = spectrum[0];
+    entry.gift = spectrum[1];
+    entry.siddhi = spectrum[2];
+  }
+  return entry;
 }
 
-function earthFromSun(sunLongitude) {
+function earthFromSun(sunLongitude, sunTropicalLongitude = sunLongitude) {
   if (sunLongitude == null) return null;
   const longitude = (sunLongitude + 180) % 360;
-  return { sign: getZodiacSign(longitude), degree: formatDegree(longitude), longitude };
+  const tropicalLongitude = sunTropicalLongitude != null ? (sunTropicalLongitude + 180) % 360 : longitude;
+  return {
+    sign: getZodiacSign(longitude),
+    degree: formatDegree(longitude),
+    longitude,
+    tropicalLongitude
+  };
 }
 
 function getTropicalPlanetData(tropical, planet) {
@@ -81,7 +97,7 @@ function getTropicalPlanetData(tropical, planet) {
   // Earth is not an astrological body, but it is half of every HD / Gene Keys
   // Sun-Earth pair: give it the point opposite the Sun so the row joins up.
   if (planet === 'earth') {
-    const earth = earthFromSun(tropical.sun?.longitude);
+    const earth = earthFromSun(tropical.sun?.longitude, tropical.sun?.tropicalLongitude);
     if (earth && tropical.houses) earth.house = getHouseForLongitude(earth.longitude, tropical.houses.cusps);
     return earth;
   }
@@ -89,6 +105,11 @@ function getTropicalPlanetData(tropical, planet) {
   if (planet === 'northNode') return tropical.nodes?.north ?? null;
   if (planet === 'southNode') return tropical.nodes?.south ?? null;
   return tropical.planets?.[planet] ?? null;
+}
+
+function framesMatch(frameA, frameB) {
+  if (!frameA || !frameB) return false;
+  return frameA.zodiac === frameB.zodiac && frameA.ayanamsa === frameB.ayanamsa;
 }
 
 /**
@@ -103,6 +124,10 @@ function getTropicalPlanetData(tropical, planet) {
  * @param {string[]} [options.systems=['human_design', 'gene_keys', 'tropical', 'sidereal', 'astrocartography']]
  * @param {('whole-sign'|'placidus')} [options.houseSystem='whole-sign']
  * @param {string|{name?: string, latitude?: number, longitude?: number}|null} [options.location=null]
+ * @param {('tropical'|'sidereal')} [options.frame='tropical'] - Zodiac frame for Astrology, HD, and Gene Keys
+ * @param {string|number|object} [options.ayanamsa] - Required when options.frame === 'sidereal'
+ * @param {boolean} [options.geneKeysLabels=false] - Opt into Richard Rudd's Shadow/Gift/Siddhi & Codon Ring name labels
+ * @param {string|number|object} [options.vedicAyanamsa='lahiri'] - Ayanamsa for the Vedic (sidereal) plate
  * @returns {object} Requested system outputs + `woven` cross-system summary and planet map
  */
 export function calculateFullProfile(
@@ -116,7 +141,11 @@ export function calculateFullProfile(
   const {
     systems: systemsOption,
     houseSystem = 'whole-sign',
-    location = null
+    location = null,
+    frame = 'tropical',
+    ayanamsa,
+    geneKeysLabels = false,
+    vedicAyanamsa = 'lahiri'
   } = options || {};
 
   const systems = systemsOption ?? PROFILE_SYSTEMS;
@@ -142,24 +171,38 @@ export function calculateFullProfile(
   const wantSidereal = requested.has('sidereal');
   const wantACG = requested.has('astrocartography');
 
+  const frameOptions = { frame, ...(ayanamsa !== undefined ? { ayanamsa } : {}) };
+  const gkLabels = Boolean(geneKeysLabels);
+
+  // Validate frame/ayanamsa up front even if only sidereal/astrocartography are requested
+  const { year, month, day } = parseDateComponents(birthDate);
+  const rawBirthPositions = (!wantHD && !wantGK && !wantTropical)
+    ? calculateBirthPositions(year, month, day, birthHour, timezone)
+    : null;
+
   // Compute each requested system once cleanly
   const hdInternal = (wantHD || wantGK)
-    ? calculateHumanDesign(birthDate, birthHour, timezone)
+    ? calculateHumanDesign(birthDate, birthHour, timezone, frameOptions)
     : null;
   const humanDesign = wantHD ? hdInternal : null;
-  const geneKeys = wantGK && hdInternal ? calculateGeneKeys(hdInternal) : null;
+  const geneKeys = wantGK && hdInternal ? calculateGeneKeys(hdInternal, { labels: gkLabels }) : null;
 
   const tropical = wantTropical
-    ? calculateAstrology(birthDate, birthHour, timezone, lat, lon, { houseSystem })
+    ? calculateAstrology(birthDate, birthHour, timezone, lat, lon, { houseSystem, ...frameOptions })
     : null;
 
   const sidereal = wantSidereal
-    ? calculateVedic(birthDate, birthHour, timezone, lat, lon)
+    ? calculateVedic(birthDate, birthHour, timezone, lat, lon, { ayanamsa: vedicAyanamsa })
     : null;
 
   const astrocartography = wantACG
     ? calculateAstroCartography(birthDate, birthHour, timezone)
     : null;
+
+  // Top-level resolved frame metadata
+  const topFrame = tropical?.meta?.frame
+    ?? hdInternal?.meta?.frame
+    ?? resolveFrame(frameOptions, sidereal?.julianDay ?? astrocartography?.birthInfo?.julianDay ?? rawBirthPositions.julianDay).meta;
 
   // Optional location report if astrocartography + explicit location coordinates were supplied
   const locationReport = (astrocartography && lat != null && lon != null)
@@ -167,15 +210,16 @@ export function calculateFullProfile(
     : null;
 
   // If sidereal is requested without tropical, compute raw longitudes once for Earth and Uranus/Neptune/Pluto
-  let outerTropicalPositions = null;
-  let siderealAyanamsa = null;
+  let outerTropicalPositions = rawBirthPositions;
+  let siderealAyanamsaVal = null;
   if (wantSidereal) {
-    siderealAyanamsa = calculateLahiriAyanamsa(sidereal.julianDay);
-    if (!tropical) {
-      const { year, month, day } = parseDateComponents(birthDate);
+    siderealAyanamsaVal = ayanamsaOffset(vedicAyanamsa, sidereal.julianDay);
+    if (!tropical && !outerTropicalPositions) {
       outerTropicalPositions = calculateBirthPositions(year, month, day, birthHour, timezone);
     }
   }
+
+  const vedicFrameDiffers = wantSidereal && sidereal?.meta?.frame && !framesMatch(sidereal.meta.frame, topFrame);
 
   // Build woven.planets cross-reference map
   const planets = {};
@@ -204,17 +248,19 @@ export function calculateFullProfile(
           degree: s.degree,
           longitude: s.longitude,
           nakshatra: s.nakshatra.name,
-          pada: s.nakshatra.pada
+          pada: s.nakshatra.pada,
+          ...(vedicFrameDiffers ? { frame: sidereal.meta.frame } : {})
         };
       } else {
-        // Earth and the outer planets (no Vedic graha): convert tropical longitude via Lahiri ayanamsa
-        const tropLon = tropical
-          ? getTropicalPlanetData(tropical, planet)?.longitude
+        // Earth and the outer planets (no Vedic graha): convert raw tropical longitude via Vedic ayanamsa
+        const tropData = tropical ? getTropicalPlanetData(tropical, planet) : null;
+        const tropLon = tropData
+          ? (tropData.tropicalLongitude ?? tropData.longitude)
           : planet === 'earth'
             ? earthFromSun(outerTropicalPositions?.sun?.longitude)?.longitude
             : outerTropicalPositions?.[planet]?.longitude;
         if (tropLon != null) {
-          const sidLon = tropicalToSidereal(tropLon, siderealAyanamsa);
+          const sidLon = tropicalToSidereal(tropLon, siderealAyanamsaVal);
           const rashi = getRashi(sidLon);
           const nakshatra = getNakshatra(sidLon);
           entry.sidereal = {
@@ -223,7 +269,8 @@ export function calculateFullProfile(
             degree: formatSiderealDegree(sidLon),
             longitude: sidLon,
             nakshatra: nakshatra.name,
-            pada: nakshatra.pada
+            pada: nakshatra.pada,
+            ...(vedicFrameDiffers ? { frame: sidereal.meta.frame } : {})
           };
         }
       }
@@ -239,8 +286,8 @@ export function calculateFullProfile(
     }
 
     if (wantGK && hdInternal) {
-      const pGK = geneKeyEntry(hdInternal.gates.personality[planet]);
-      const dGK = geneKeyEntry(hdInternal.gates.design[planet]);
+      const pGK = geneKeyEntry(hdInternal.gates.personality[planet], gkLabels);
+      const dGK = geneKeyEntry(hdInternal.gates.design[planet], gkLabels);
       entry.geneKey = {
         ...(pGK ? { personality: pGK } : {}),
         ...(dGK ? { design: dGK } : {})
@@ -251,6 +298,7 @@ export function calculateFullProfile(
   }
 
   // Build woven.summary
+  const lw = geneKeys?.activationSequence?.lifeWork;
   const summary = {
     hdType: humanDesign?.type?.name ?? null,
     hdProfile: humanDesign?.profile?.numbers ?? null,
@@ -271,12 +319,13 @@ export function calculateFullProfile(
       startDate: sidereal.dasha.current.startDate,
       endDate: sidereal.dasha.current.endDate
     } : null,
-    lifesWorkGeneKey: geneKeys ? {
-      key: geneKeys.activationSequence.lifeWork.key,
-      line: geneKeys.activationSequence.lifeWork.line,
-      shadow: geneKeys.activationSequence.lifeWork.shadow,
-      gift: geneKeys.activationSequence.lifeWork.gift,
-      siddhi: geneKeys.activationSequence.lifeWork.siddhi
+    lifesWorkGeneKey: lw ? {
+      key: lw.key,
+      line: lw.line,
+      keyLine: lw.keyLine,
+      programmingPartner: lw.programmingPartner,
+      codonRing: lw.codonRing,
+      ...(gkLabels ? { shadow: lw.shadow, gift: lw.gift, siddhi: lw.siddhi } : {})
     } : null
   };
 
@@ -289,7 +338,9 @@ export function calculateFullProfile(
       longitude: lon,
       location: locationLabel,
       houseSystem: tropical?.houses?.system ?? (lat != null && lon != null ? houseSystem : null),
-      systems: Array.from(requested)
+      systems: Array.from(requested),
+      frame: topFrame,
+      geneKeysLabels: gkLabels
     },
     humanDesign,
     geneKeys,

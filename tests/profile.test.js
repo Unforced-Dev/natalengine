@@ -26,7 +26,9 @@ import calculateAstroCartography from '../src/calculators/astrocartography.js';
 
 describe('calculateFullProfile — woven cross-lens consistency', () => {
   // Barack Obama: 1961-08-04 19:24 HST (-10), Honolulu (21.3069, -157.8583)
-  const profile = calculateFullProfile('1961-08-04', 19 + 24 / 60, -10, 21.3069, -157.8583);
+  const profile = calculateFullProfile('1961-08-04', 19 + 24 / 60, -10, 21.3069, -157.8583, {
+    geneKeysLabels: true
+  });
 
   test('computes all 5 systems by default and builds woven.summary', () => {
     assert.ok(profile.humanDesign);
@@ -145,7 +147,8 @@ describe('calculateFullProfile — woven cross-lens consistency', () => {
 
   test('supports gene_keys without explicitly listing human_design', () => {
     const gkOnly = calculateFullProfile('1990-06-15', 14.5, -5, null, null, {
-      systems: ['gene_keys']
+      systems: ['gene_keys'],
+      geneKeysLabels: true
     });
     assert.ok(gkOnly.geneKeys);
     assert.equal(gkOnly.humanDesign, null);

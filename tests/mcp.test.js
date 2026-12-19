@@ -135,3 +135,129 @@ describe('MCP Server — mcp-server/src/index.js', () => {
     assert.equal(profile.woven.summary.hdType, 'Projector');
   });
 });
+
+describe('MCP 1.8.0 — Timing, Compare Bonds, Detail Modes, Frames, and IP Leak Check', async () => {
+  const { GENE_KEY_SPECTRUM, CODON_RING_LABELS } = await import('../src/data/gene-key-labels.js');
+
+  function assertNoRuddVocabulary(obj, context) {
+    const text = JSON.stringify(obj);
+    for (const ringName of Object.values(CODON_RING_LABELS)) {
+      assert.ok(!text.includes(ringName), `${context}: leaked Codon Ring name "${ringName}"`);
+    }
+    for (const triad of Object.values(GENE_KEY_SPECTRUM)) {
+      for (const word of triad) {
+        assert.ok(!text.includes(`"${word}"`), `${context}: leaked Rudd spectrum word "${word}"`);
+      }
+    }
+  }
+
+  for (const scriptPath of ['src/mcp/index.js', 'mcp-server/src/index.js']) {
+    test(`${scriptPath}: get_timing_windows, compare_bonds, detail modes (< 4KB compact), frames, and labels:false leak check`, async () => {
+      const res = await runMcpSession(scriptPath, [
+        { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '1.8.0' } } },
+        { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+        // 3: get_timing_windows compact
+        {
+          jsonrpc: '2.0', id: 3, method: 'tools/call',
+          params: {
+            name: 'get_timing_windows',
+            arguments: {
+              birth_date: '1990-06-15', birth_time: '14:30', latitude: 40.7128, longitude: -74.006, timezone: -5,
+              target_date: '2026-06-15', detail: 'compact'
+            }
+          }
+        },
+        // 4: compare_bonds compact
+        {
+          jsonrpc: '2.0', id: 4, method: 'tools/call',
+          params: {
+            name: 'compare_bonds',
+            arguments: {
+              person_a: { name: 'Alice', birth_date: '1977-07-07', birth_time: '07:07', latitude: 34.0522, longitude: -118.2437, timezone: -7 },
+              person_b: { name: 'Bob', birth_date: '1966-06-06', birth_time: '06:06', latitude: 40.7128, longitude: -74.006, timezone: -4 },
+              detail: 'compact'
+            }
+          }
+        },
+        // 5: calculate_full_profile compact with True Sidereal frame
+        {
+          jsonrpc: '2.0', id: 5, method: 'tools/call',
+          params: {
+            name: 'calculate_full_profile',
+            arguments: {
+              birth_date: '1985-06-15', birth_time: '14:30', latitude: 39.7392, longitude: -104.9903, timezone: -6,
+              frame: 'sidereal', ayanamsa: 'true-sidereal-midpoint', detail: 'compact'
+            }
+          }
+        },
+        // 6: calculate_gene_keys default (labels: false)
+        {
+          jsonrpc: '2.0', id: 6, method: 'tools/call',
+          params: {
+            name: 'calculate_gene_keys',
+            arguments: {
+              birth_date: '1985-06-15', birth_time: '14:30', timezone: -6,
+              frame: 'sidereal', ayanamsa: 'true-sidereal-midpoint'
+            }
+          }
+        },
+        // 7: sidereal without ayanamsa -> error
+        {
+          jsonrpc: '2.0', id: 7, method: 'tools/call',
+          params: {
+            name: 'calculate_human_design',
+            arguments: { birth_date: '1985-06-15', birth_time: '14:30', timezone: -6, frame: 'sidereal' }
+          }
+        }
+      ]);
+
+      const toolNames = res.get(2).result.tools.map(t => t.name);
+      assert.ok(toolNames.includes('get_timing_windows'), `${scriptPath} should expose get_timing_windows`);
+      assert.ok(toolNames.includes('compare_bonds'), `${scriptPath} should expose compare_bonds`);
+
+      // Timing compact
+      const timingText = res.get(3).result.content[0].text;
+      assert.ok(Buffer.byteLength(timingText, 'utf8') < 4096, `${scriptPath} compact timing should be < 4KB, got ${Buffer.byteLength(timingText)}`);
+      const timing = JSON.parse(timingText);
+      assert.equal(timing.detail, 'compact');
+      assert.ok(timing.dasha.mahadasha.lord);
+      assert.ok(Array.isArray(timing.topTransitArcs));
+      assert.ok(timing.topTransitArcs.length <= 5);
+
+      // Compare bonds compact + zero Rudd leak
+      const bondsText = res.get(4).result.content[0].text;
+      assert.ok(Buffer.byteLength(bondsText, 'utf8') < 4096, `${scriptPath} compact bonds should be < 4KB, got ${Buffer.byteLength(bondsText)}`);
+      const bonds = JSON.parse(bondsText);
+      assert.equal(bonds.meta.geneKeysLabels, false);
+      assert.ok(bonds.humanDesign.compositeType);
+      assert.ok(Array.isArray(bonds.geneKeys.programmingPartners));
+      assert.ok(Array.isArray(bonds.geneKeys.sharedCodonRings));
+      assert.ok(typeof bonds.astrology.overallScore === 'number');
+      assert.ok(typeof bonds.vedic.totalPoints === 'number' && bonds.vedic.maxPoints === 36);
+      assertNoRuddVocabulary(bonds.geneKeys, `${scriptPath} compare_bonds`);
+
+      // Full profile compact + True Sidereal + zero Rudd leak
+      const profileText = res.get(5).result.content[0].text;
+      assert.ok(Buffer.byteLength(profileText, 'utf8') < 4096, `${scriptPath} compact profile should be < 4KB, got ${Buffer.byteLength(profileText)}`);
+      const profile = JSON.parse(profileText);
+      assert.equal(profile.meta.frame.ayanamsa, 'true-sidereal-midpoint');
+      assert.equal(profile.geneKeys.lifeWork.keyLine, '23.6');
+      assert.equal(profile.meta.geneKeysLabels, false);
+      assertNoRuddVocabulary(profile.geneKeys, `${scriptPath} full_profile.geneKeys`);
+      assertNoRuddVocabulary(profile.summary.lifesWorkGeneKey, `${scriptPath} full_profile.summary`);
+
+      // calculate_gene_keys default (labels: false) -> zero Rudd leak + 11 pathways + 3 spokes
+      const gk = JSON.parse(res.get(6).result.content[0].text);
+      assert.equal(gk.meta.labels, false);
+      assert.equal(gk.meta.frame.ayanamsa, 'true-sidereal-midpoint');
+      assert.equal(gk.pathways.length, 11);
+      assert.equal(gk.spokes.length, 3);
+      assert.equal(gk.activationSequence.lifeWork.keyLine, '23.6');
+      assert.equal(gk.activationSequence.lifeWork.programmingPartner, 43);
+      assertNoRuddVocabulary(gk, `${scriptPath} calculate_gene_keys`);
+
+      // Sidereal without ayanamsa must error
+      assert.equal(res.get(7).result.isError, true);
+    });
+  }
+});

@@ -30,6 +30,8 @@ src/
 ├── calculators/
 │   ├── astrology.js      # Western natal chart calculations + Whole Sign / Placidus houses
 │   ├── astrology-transits.js # Transit-to-natal aspects, orbs, applying, transit houses
+│   ├── ayanamsa.js       # Ayanamsa registry (lahiri, fagan-bradley, true-sidereal-midpoint), toFrame, meta.frame
+│   ├── timing.js         # calculateTimingWindows: transit arcs, Vimshottari periods, HD sky transits, convergence
 │   ├── profile.js        # calculateFullProfile: woven cross-system profile
 │   ├── vedic.js          # Vedic (Jyotish) astrology with Lahiri ayanamsa
 │   ├── humandesign.js    # Human Design chart calculations
@@ -157,7 +159,7 @@ The project includes an MCP server for AI integration:
 }
 ```
 
-Tools: `calculate_natal_chart`, `calculate_astrology`, `calculate_vedic`, `calculate_human_design`, `calculate_gene_keys`, `get_planetary_positions`, `calculate_astro_cartography`, `get_location_astro_report`, `calculate_hd_transits`, `calculate_astrology_transits`, `calculate_full_profile`, `analyze_team`
+Tools: `calculate_natal_chart`, `calculate_astrology`, `calculate_vedic`, `calculate_human_design`, `calculate_gene_keys`, `get_planetary_positions`, `calculate_astro_cartography`, `get_location_astro_report`, `calculate_hd_transits`, `calculate_astrology_transits`, `calculate_full_profile`, `get_timing_windows`, `compare_bonds`, `analyze_team`, plus `compare_*` tools. `frame`/`ayanamsa` on chart tools; `detail: compact|standard|full` on profile, timing and bonds; Gene Keys labels off unless `labels: true`.
 
 ## Development Notes
 

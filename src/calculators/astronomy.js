@@ -16,6 +16,7 @@
  */
 
 import * as Astronomy from 'astronomy-engine';
+import { validateUtcOffset } from './utils.js';
 
 // Constants
 const DEG_TO_RAD = Math.PI / 180;
@@ -233,9 +234,10 @@ export function calculateBirthPositions(year, month, day, hour = 12, timezone = 
  * seconds are kept. Independent of the host time zone.
  */
 export function localToUtcMs(year, month, day, hour = 0, timezone = 0) {
+  const tz = validateUtcOffset(timezone);
   const midnight = new Date(0);
   midnight.setUTCFullYear(year, month - 1, day);
-  return midnight.getTime() + (hour - timezone) * 3600000;
+  return midnight.getTime() + (hour - tz) * 3600000;
 }
 
 const DAY_MS = 86400000;
@@ -313,6 +315,49 @@ export function meanNodeLongitude(jd) {
  */
 export function sunLongitudeAtUtc(utMs) {
   return Astronomy.Ecliptic(Astronomy.GeoVector('Sun', new Date(utMs), true)).elon;
+}
+
+const ASTRO_BODY_MAP = {
+  sun: 'Sun',
+  moon: 'Moon',
+  mercury: 'Mercury',
+  venus: 'Venus',
+  mars: 'Mars',
+  jupiter: 'Jupiter',
+  saturn: 'Saturn',
+  uranus: 'Uranus',
+  neptune: 'Neptune',
+  pluto: 'Pluto'
+};
+
+/**
+ * Fast single-body geocentric apparent ecliptic longitude at a UT instant.
+ * Used by timing-window scans so only requested bodies are evaluated.
+ *
+ * @param {string} body - Lowercase body id ('sun', 'moon', 'mercury', ..., 'pluto', 'northNode', 'southNode', 'earth')
+ * @param {number} utMs - UT milliseconds since Unix epoch
+ * @param {('true'|'mean')} [nodeType='true']
+ * @returns {number} Ecliptic longitude in [0, 360)
+ */
+export function bodyLongitudeAtUtc(body, utMs, nodeType = 'true') {
+  const astroName = ASTRO_BODY_MAP[body];
+  if (astroName) {
+    return normalizeAngle(Astronomy.Ecliptic(Astronomy.GeoVector(astroName, new Date(utMs), true)).elon);
+  }
+  if (body === 'earth') {
+    return normalizeAngle(sunLongitudeAtUtc(utMs) + 180);
+  }
+  if (body === 'northNode') {
+    if (nodeType === 'mean') {
+      const jd = utMs / 86400000 + 2440587.5;
+      return meanNodeLongitude(jd);
+    }
+    return trueNodeLongitude(new Date(utMs));
+  }
+  if (body === 'southNode') {
+    return normalizeAngle(bodyLongitudeAtUtc('northNode', utMs, nodeType) + 180);
+  }
+  throw new RangeError(`Unknown celestial body: "${body}"`);
 }
 
 /**
@@ -468,6 +513,7 @@ export default {
   localToUtcMs,
   findSolarArcInstant,
   sunLongitudeAtUtc,
+  bodyLongitudeAtUtc,
   trueNodeLongitude,
   meanNodeLongitude,
   getZodiacSign,

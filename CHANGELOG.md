@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.8.0 — 2026-12-16
+
+Sidereal HD/GK/Astrology frames, Gene Keys structural completeness & IP hygiene, deduplicated astrocartography crossings, strict UTC offset validation, Timing Cycles engine, and Agent-First MCP ergonomics.
+
+### Added
+
+- **Ayanamsa Registry & Zodiac `frame` Support (`src/calculators/ayanamsa.js`)**:
+  - New module exporting `AYANAMSAS`, `VALID_AYANAMSA_IDS`, `ayanamsaOffset(ayanamsa, jdUt)`, `toFrame(tropicalLon, offsetDeg)`, `resolveFrame`, and `calculateLahiriAyanamsa` (re-exported by `vedic.js` for backward compatibility).
+  - Built-in precessed ayanamsas: `lahiri` (`23.856944°` J2000 + `50.291″/yr` + `1.11161″/cy²`), `fagan-bradley` (`24.740300°` J2000 + `50.291″/yr`), and `true-sidereal-midpoint` (`31.2816°` J2000 + `50.291″/yr`, verified against Athen Chimenti's Mastering the Zodiac calculator). Also supports fixed numeric offsets and custom `{ valueAtEpochDeg, ratePerYearArcsec, epoch?: 'J2000' }` objects. Unknown ids throw `RangeError` listing valid ids.
+  - Added `{ frame: 'tropical' | 'sidereal', ayanamsa }` across `calculateHumanDesign`, `calculateAstrology`, `calculateFullProfile`, `calculateTimingWindows`, `calculateHDTransits`, and MCP tools. `frame: 'sidereal'` requires an explicit `ayanamsa` (no silent default; throws `RangeError` if omitted).
+  - In `calculateHumanDesign`, position objects are shifted once at the birth instant for both Personality and Design (keeping the Design instant at the tropical 88° solar arc) so gates, lines, and Variable (Color/Tone/Base) shift consistently; both `longitude` and `tropicalLongitude` are preserved.
+  - Standardized `meta.frame` attached to every calculator result (`calculateAstroCartography` emits `{ zodiac: 'n/a', reason: 'angles are frame-independent' }`). `systems: ['sidereal']` in `calculateFullProfile` remains the Vedic plate (Lahiri by default), orthogonal to `frame`.
+- **Gene Keys Structural Completeness (`src/calculators/humandesign.js`, `src/data/gene-key-labels.js`, `NOTICE`)**:
+  - Added all 11 Golden Path pathways (`pathways` array with `id`, `sequence`, `from`, `to`, `fromKey`, `toKey`, `style`, optional `via`), 3 dashed Pearl spokes (`spokes`), `spheres` lookup map (all 13 sphere ids), and `aliases: { core: 'vocation', brand: 'lifeWork' }`.
+  - Added `CODON_RINGS` (21 biochemical amino-acid groups covering all 64 gates once each, matching standard genetic-code codon counts) and `getCodonRing(gate, { labels })`, attached to every HD gate activation and Gene Keys sphere.
+  - Added wheel-derived `PROGRAMMING_PARTNERS` and `getProgrammingPartner(gate)` (`gateAt(lon + 180°)`).
+  - Added `NOTICE` carving out optional Richard Rudd / Gene Keys Publishing Ltd terminology from the MIT license grant.
+- **Timing Cycles Engine (`src/calculators/timing.js`)**:
+  - New export `calculateTimingWindows(birthDate, birthHour, timezone, lat, lon, options)` combining:
+    - Multi-day/multi-month `transitArcs` with sub-hour refined `startDate`, `exactDates` (handling 1-hit and 3-hit retrograde passes), `peakDate`, `endDate`, `phase`, `activeOnTarget`, `currentOrbDeg`, `durationDays`, and `significance`.
+    - Active Vimshottari `dasha` (Mahadasha, Antardasha, Pratyantardasha + transitions inside the window via new `calculateVimshottariSubPeriods` in `vedic.js`).
+    - Human Design `hdTransits` (sky gates, electromagnetic channel completions bridging natal hanging gates, temporarily defined centers).
+    - Structured cross-system `convergence` summary (zero horoscope prose).
+- **Vedic Ashtakoota Compatibility (`src/calculators/compatibility/vedic.js`)**:
+  - New export `compareVedic(vedicA, vedicB)` computing the classical 8 Kutas (36-point Gun Milan) from Moon Rashi and Nakshatra.
+- **Agent-First MCP Ergonomics (`src/mcp/index.js`, `mcp-server/src/index.js`, `src/mcp/formatters.js`)**:
+  - Added `get_timing_windows` and `compare_bonds` (uniting HD composite + electromagnetic channels, Gene Keys programming partners & shared codon rings, Astrology synastry, and Vedic Ashtakoota).
+  - Added `detail: 'compact' | 'standard' | 'full'` to `calculate_full_profile`, `get_timing_windows`, and `compare_bonds` (`compact` stays < 4 KB JSON for LLM context windows).
+  - Added `frame` and `ayanamsa` parameters across chart tools.
+  - New subpath exports: `./ayanamsa`, `./timing`, `./gene-key-labels`.
+
+### Fixed & Changed (Breaking / IP Hygiene Notes)
+
+- **Transits follow the natal chart's frame.** `calculateAstrologyTransits` and `calculateHDTransits` take the frame from `natalChart.meta.frame` (built-in id, numeric or custom object). An explicit `frame`/`ayanamsa` that differs from the natal chart now throws `RangeError` instead of comparing points in two zodiacs. `applying` uses tropical speed, so it is right for retrograde bodies in a sidereal run.
+- **`calculateTransitGates(date: Date, timezone)`** treats a `Date` as an absolute instant; `timezone` applies only to date strings (it was applied twice before).
+- **Ashtakoota Gana**: Deva + Rakshasa scores 1, Manushya + Rakshasa 0 (they were swapped). Result carries `method` naming the symmetric variant.
+- **Timing arcs**: Moon and other fast bodies that jump across the orb between samples get their real entry/exit times; `transitHouse` is the house at `peakDate`.
+
+- **Gene Keys IP Hygiene (`genekeys.com` Terms §22 compliance)**:
+  - Removed the 64 AI-generated Gene Keys prose paragraphs from `src/data/gene-key-descriptions.js` (now exports neutral structural metadata: `key`, `hexagram`, `programmingPartner`, `codonRingId`, `aminoAcid`, `url`).
+  - Moved Rudd's 192 Shadow/Gift/Siddhi keywords and 21 Codon Ring names into `src/data/gene-key-labels.js` behind an explicit opt-in `{ labels: true }` option on `calculateGeneKeys` (`{ geneKeysLabels: true }` on `calculateFullProfile`). Defaults to `labels: false` in both the JS API and all MCP tools so AI/MCP outputs never emit Gene Keys vocabulary unless explicitly opted in.
+  - Replaced the legacy 3-string `pathways` object in `calculateGeneKeys` with the complete 11-item `pathways` array + 3-item `spokes` array.
+- **Gene Keys Programming Partners bug (`src/calculators/compatibility/genekeys.js`)**:
+  - Replaced the hand-coded table that was wrong on 17 of 64 keys (e.g., `3↔60` instead of `3↔50`) with the wheel-derived `PROGRAMMING_PARTNERS` involution; also fixed `findSharedKeys` copying `lifeWork`'s triad onto every shared key and added `sharedCodonRings`.
+- **Astrocartography duplicate crossings/parans (`src/calculators/astrocartography.js`)**:
+  - Deduplicated meridian-curve and curve-curve crossings using wrapped longitude matching and sign-change interpolation so the same planet+angle pair never emits duplicate crossing records.
+- **Strict UTC offset validation (`src/calculators/utils.js`, `astronomy.js`, `astrology-transits.js`, MCP)**:
+  - Rejected UTC offsets outside `[-12, +14]` hours (e.g. `+14.5`, `-13`) with `RangeError` across all calculators and ISO transit timestamps.
+
 ## 1.7.0 — 2026-12-06
 
 Multi-system expansion: astrological house systems, planetary transits, woven cross-system profile helper, MCP sync, and fixes/verifications for open issues #1, #15, and #16.

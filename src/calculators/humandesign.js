@@ -14,9 +14,13 @@
  * Design instant solved for exactly 88° of solar arc.
  */
 
-import { calculatePositionsAtUtc, localToUtcMs, findSolarArcInstant } from './astronomy.js';
+import { calculatePositionsAtUtc, localToUtcMs, findSolarArcInstant, getZodiacSign, formatDegree } from './astronomy.js';
 import { parseDateComponents } from './utils.js';
+import { resolveFrame, toFrame } from './ayanamsa.js';
 import { getIncarnationCross } from '../data/incarnation-crosses.js';
+import { GENE_KEY_SPECTRUM, CODON_RING_LABELS, GENE_KEYS_LABELS_CREDIT } from '../data/gene-key-labels.js';
+
+export { GENE_KEY_SPECTRUM };
 
 // The 9 Centers in Human Design
 const CENTERS = {
@@ -340,6 +344,80 @@ const GATE_ORDER = [
 ];
 
 /**
+ * Programming Partners derived directly from the 64-gate mandala wheel
+ * (gate at longitude + 180°, i.e., index + 32 mod 64).
+ * Guaranteed symmetric involution across all 64 gates.
+ */
+const PROGRAMMING_PARTNERS = Object.freeze(
+  GATE_ORDER.reduce((acc, gate, idx) => {
+    acc[gate] = GATE_ORDER[(idx + 32) % 64];
+    return acc;
+  }, {})
+);
+
+/**
+ * Get the wheel-opposite programming partner for a gate/key (1–64).
+ */
+function getProgrammingPartner(gate) {
+  return PROGRAMMING_PARTNERS[gate] ?? null;
+}
+
+/**
+ * The 21 biochemical amino-acid Codon Rings covering all 64 gates once each.
+ * Gate counts match the standard genetic code codon counts (Leu/Ser/Arg 6,
+ * Stop 3, Met/Trp 1, etc.). Descriptive ring names (Richard Rudd's labels)
+ * live in `src/data/gene-key-labels.js` and are attached ONLY when `{ labels: true }`.
+ */
+const CODON_RINGS = Object.freeze({
+  glycine: { id: 'glycine', aminoAcid: 'Glycine', gates: [6, 40, 47, 64] },
+  asparagine: { id: 'asparagine', aminoAcid: 'Asparagine', gates: [34, 43] },
+  proline: { id: 'proline', aminoAcid: 'Proline', gates: [22, 36, 37, 63] },
+  lysine: { id: 'lysine', aminoAcid: 'Lysine', gates: [1, 14] },
+  isoleucine: { id: 'isoleucine', aminoAcid: 'Isoleucine', gates: [19, 60, 61] },
+  arginine: { id: 'arginine', aminoAcid: 'Arginine', gates: [10, 17, 21, 25, 38, 51] },
+  'glutamic-acid': { id: 'glutamic-acid', aminoAcid: 'Glutamic acid', gates: [44, 50] },
+  'aspartic-acid': { id: 'aspartic-acid', aminoAcid: 'Aspartic acid', gates: [28, 32] },
+  leucine: { id: 'leucine', aminoAcid: 'Leucine', gates: [3, 20, 23, 24, 27, 42] },
+  threonine: { id: 'threonine', aminoAcid: 'Threonine', gates: [5, 9, 11, 26] },
+  alanine: { id: 'alanine', aminoAcid: 'Alanine', gates: [18, 46, 48, 57] },
+  tryptophan: { id: 'tryptophan', aminoAcid: 'Tryptophan', gates: [35] },
+  tyrosine: { id: 'tyrosine', aminoAcid: 'Tyrosine', gates: [31, 62] },
+  methionine: { id: 'methionine', aminoAcid: 'Methionine (start)', gates: [41] },
+  cysteine: { id: 'cysteine', aminoAcid: 'Cysteine', gates: [16, 45] },
+  glutamine: { id: 'glutamine', aminoAcid: 'Glutamine', gates: [13, 30] },
+  serine: { id: 'serine', aminoAcid: 'Serine', gates: [15, 39, 52, 53, 54, 58] },
+  stop: { id: 'stop', aminoAcid: 'Stop (terminator)', gates: [12, 33, 56] },
+  valine: { id: 'valine', aminoAcid: 'Valine', gates: [4, 7, 29, 59] },
+  phenylalanine: { id: 'phenylalanine', aminoAcid: 'Phenylalanine', gates: [2, 8] },
+  histidine: { id: 'histidine', aminoAcid: 'Histidine', gates: [49, 55] }
+});
+
+const CODON_RING_BY_GATE = new Map();
+for (const ring of Object.values(CODON_RINGS)) {
+  for (const gate of ring.gates) {
+    CODON_RING_BY_GATE.set(gate, ring);
+  }
+}
+
+/**
+ * Look up the codon ring for a gate (1–64).
+ * Includes Rudd's descriptive `name` ONLY when `{ labels: true }`.
+ */
+function getCodonRing(gate, { labels = false } = {}) {
+  const ring = CODON_RING_BY_GATE.get(gate);
+  if (!ring) return null;
+  const result = {
+    id: ring.id,
+    aminoAcid: ring.aminoAcid,
+    gates: [...ring.gates]
+  };
+  if (labels && CODON_RING_LABELS[ring.id]) {
+    result.name = CODON_RING_LABELS[ring.id];
+  }
+  return result;
+}
+
+/**
  * Convert zodiac longitude to gate
  * @param {number} longitude - Zodiac longitude (0-360, 0° = 0° Aries)
  */
@@ -373,7 +451,7 @@ function longitudeToLine(longitude) {
  * Includes the full substructure (line/color/tone/base) so consumers can
  * build Variable/PHS features and re-derive anything from the longitude.
  */
-function planetToGateActivation(planet, longitude) {
+function planetToGateActivation(planet, longitude, tropicalLongitude = longitude) {
   if (!longitude && longitude !== 0) return null;
   const gate = longitudeToGate(longitude);
   const line = longitudeToLine(longitude);
@@ -385,8 +463,40 @@ function planetToGateActivation(planet, longitude) {
     tone: longitudeToTone(longitude),
     base: longitudeToBase(longitude),
     longitude,
+    tropicalLongitude,
+    codonRing: getCodonRing(gate, { labels: false }),
     ...GATES[gate]
   };
+}
+
+const HD_POSITION_KEYS = [
+  'sun', 'earth', 'moon', 'northNode', 'southNode',
+  'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'
+];
+
+/**
+ * Shift a raw planetary position bundle into the chosen zodiac frame once,
+ * preserving `tropicalLongitude` alongside the frame `longitude`.
+ */
+function shiftPositionsToFrame(rawPos, offsetDeg) {
+  const shifted = {
+    julianDay: rawPos.julianDay,
+    nodeType: rawPos.nodeType
+  };
+  for (const key of HD_POSITION_KEYS) {
+    const pt = rawPos[key];
+    if (!pt) continue;
+    const tropicalLongitude = pt.longitude;
+    const lon = toFrame(tropicalLongitude, offsetDeg);
+    shifted[key] = {
+      ...pt,
+      longitude: lon,
+      tropicalLongitude,
+      sign: getZodiacSign(lon),
+      degree: formatDegree(lon)
+    };
+  }
+  return shifted;
 }
 
 /**
@@ -400,6 +510,8 @@ function planetToGateActivation(planet, longitude) {
  * @param {number} timezone - UTC offset in hours at the birth moment
  * @param {object} [options]
  * @param {('true'|'mean')} [options.nodeType='true'] - lunar node flavor
+ * @param {('tropical'|'sidereal')} [options.frame='tropical'] - zodiac frame
+ * @param {string|number|object} [options.ayanamsa] - required when frame === 'sidereal'
  */
 export function calculateHumanDesign(birthDate, birthHour = 12, timezone = 0, options = {}) {
   const { year, month, day } = parseDateComponents(birthDate);
@@ -410,44 +522,41 @@ export function calculateHumanDesign(birthDate, birthHour = 12, timezone = 0, op
   // never enters the calculation.
   const birthUtMs = localToUtcMs(year, month, day, birthHour, timezone);
   const designUtMs = findSolarArcInstant(birthUtMs, 88);
-  const personalityPos = calculatePositionsAtUtc(birthUtMs, null, null, options);
-  const designPos = calculatePositionsAtUtc(designUtMs, null, null, options);
+  const personalityPosRaw = calculatePositionsAtUtc(birthUtMs, null, null, options);
+  const designPosRaw = calculatePositionsAtUtc(designUtMs, null, null, options);
+
+  // Resolve zodiac frame at the birth instant and apply ONE uniform subtraction
+  // to BOTH Personality and Design positions so gates, lines, and Variable
+  // (Color/Tone/Base) all shift consistently while Design stays at the tropical
+  // 88° solar arc instant.
+  const resolvedFrame = resolveFrame(options, personalityPosRaw.julianDay, {
+    designInstant: 'tropical-88deg-solar-arc'
+  });
+  const personalityPos = shiftPositionsToFrame(personalityPosRaw, resolvedFrame.offsetDeg);
+  const designPos = shiftPositionsToFrame(designPosRaw, resolvedFrame.offsetDeg);
 
   // Design moment as local wall time at the birth offset, to the minute.
   const designLocal = new Date(Math.round((designUtMs + timezone * 3600000) / 60000) * 60000).toISOString();
 
   // Build gate activations for all planets
-  const personalityGates = {
-    sun: planetToGateActivation('sun', personalityPos.sun.longitude),
-    earth: planetToGateActivation('earth', (personalityPos.sun.longitude + 180) % 360),
-    moon: planetToGateActivation('moon', personalityPos.moon.longitude),
-    northNode: planetToGateActivation('northNode', personalityPos.northNode.longitude),
-    southNode: planetToGateActivation('southNode', personalityPos.southNode.longitude),
-    mercury: planetToGateActivation('mercury', personalityPos.mercury.longitude),
-    venus: planetToGateActivation('venus', personalityPos.venus.longitude),
-    mars: planetToGateActivation('mars', personalityPos.mars.longitude),
-    jupiter: planetToGateActivation('jupiter', personalityPos.jupiter.longitude),
-    saturn: planetToGateActivation('saturn', personalityPos.saturn.longitude),
-    uranus: planetToGateActivation('uranus', personalityPos.uranus.longitude),
-    neptune: planetToGateActivation('neptune', personalityPos.neptune.longitude),
-    pluto: planetToGateActivation('pluto', personalityPos.pluto.longitude)
-  };
+  const buildGateMap = (pos) => ({
+    sun: planetToGateActivation('sun', pos.sun.longitude, pos.sun.tropicalLongitude),
+    earth: planetToGateActivation('earth', pos.earth.longitude, pos.earth.tropicalLongitude),
+    moon: planetToGateActivation('moon', pos.moon.longitude, pos.moon.tropicalLongitude),
+    northNode: planetToGateActivation('northNode', pos.northNode.longitude, pos.northNode.tropicalLongitude),
+    southNode: planetToGateActivation('southNode', pos.southNode.longitude, pos.southNode.tropicalLongitude),
+    mercury: planetToGateActivation('mercury', pos.mercury.longitude, pos.mercury.tropicalLongitude),
+    venus: planetToGateActivation('venus', pos.venus.longitude, pos.venus.tropicalLongitude),
+    mars: planetToGateActivation('mars', pos.mars.longitude, pos.mars.tropicalLongitude),
+    jupiter: planetToGateActivation('jupiter', pos.jupiter.longitude, pos.jupiter.tropicalLongitude),
+    saturn: planetToGateActivation('saturn', pos.saturn.longitude, pos.saturn.tropicalLongitude),
+    uranus: planetToGateActivation('uranus', pos.uranus.longitude, pos.uranus.tropicalLongitude),
+    neptune: planetToGateActivation('neptune', pos.neptune.longitude, pos.neptune.tropicalLongitude),
+    pluto: planetToGateActivation('pluto', pos.pluto.longitude, pos.pluto.tropicalLongitude)
+  });
 
-  const designGates = {
-    sun: planetToGateActivation('sun', designPos.sun.longitude),
-    earth: planetToGateActivation('earth', (designPos.sun.longitude + 180) % 360),
-    moon: planetToGateActivation('moon', designPos.moon.longitude),
-    northNode: planetToGateActivation('northNode', designPos.northNode.longitude),
-    southNode: planetToGateActivation('southNode', designPos.southNode.longitude),
-    mercury: planetToGateActivation('mercury', designPos.mercury.longitude),
-    venus: planetToGateActivation('venus', designPos.venus.longitude),
-    mars: planetToGateActivation('mars', designPos.mars.longitude),
-    jupiter: planetToGateActivation('jupiter', designPos.jupiter.longitude),
-    saturn: planetToGateActivation('saturn', designPos.saturn.longitude),
-    uranus: planetToGateActivation('uranus', designPos.uranus.longitude),
-    neptune: planetToGateActivation('neptune', designPos.neptune.longitude),
-    pluto: planetToGateActivation('pluto', designPos.pluto.longitude)
-  };
+  const personalityGates = buildGateMap(personalityPos);
+  const designGates = buildGateMap(designPos);
 
   // Collect all active gates from all planets
   const activeGates = new Set();
@@ -592,7 +701,8 @@ export function calculateHumanDesign(birthDate, birthHour = 12, timezone = 0, op
       timezone,
       nodeType: personalityPos.nodeType || 'true',
       ephemeris: 'astronomy-engine (VSOP87)',
-      designSolarArc: 88
+      designSolarArc: 88,
+      frame: resolvedFrame.meta
     },
     // Raw planetary positions for advanced users
     positions: {
@@ -751,7 +861,7 @@ function longitudeToColor(longitude) {
 
 /**
  * Get the Tone (1-6) from a zodiac longitude
- * Each color = 0.15625°, each tone = 0.026041667°
+ * Each color = 0.15625°, each tone = 5.625° / 216
  */
 function longitudeToTone(longitude) {
   const normalizedLong = ((longitude % 360) + 360) % 360;
@@ -759,14 +869,14 @@ function longitudeToTone(longitude) {
   const withinGate = adjustedLong % 5.625;
   const withinLine = withinGate % 0.9375;
   const withinColor = withinLine % 0.15625;
-  const tone = Math.floor(withinColor / 0.026041667) + 1;
+  const tone = Math.floor(withinColor / (5.625 / 216)) + 1;
   return Math.min(tone, 6);
 }
 
 /**
  * Get the Base (1-5) from a zodiac longitude.
  * Note the 6/6/6/5 subdivision: each tone divides into FIVE bases
- * (0.026041667° / 5 = 0.005208333°), giving 1,080 positions per gate.
+ * (5.625° / 1080), giving 1,080 positions per gate.
  */
 function longitudeToBase(longitude) {
   const normalizedLong = ((longitude % 360) + 360) % 360;
@@ -774,8 +884,8 @@ function longitudeToBase(longitude) {
   const withinGate = adjustedLong % 5.625;
   const withinLine = withinGate % 0.9375;
   const withinColor = withinLine % 0.15625;
-  const withinTone = withinColor % 0.026041667;
-  const base = Math.floor(withinTone / 0.005208333) + 1;
+  const withinTone = withinColor % (5.625 / 216);
+  const base = Math.floor(withinTone / (5.625 / 1080)) + 1;
   return Math.min(base, 5);
 }
 
@@ -916,158 +1026,141 @@ function determineAuthority(definedCenters, hasSacral) {
 }
 
 /**
- * Complete Gene Keys Shadow/Gift/Siddhi spectrum for all 64 keys
- * Source: Gene Keys by Richard Rudd
+ * Calculate Gene Keys Profile from Human Design data.
+ *
+ * By default (`{ labels: false }`), returns purely structural data:
+ * key numbers, lines, wheel-opposite programming partners, biochemical
+ * amino-acid codon rings, all 11 pathways, 3 Pearl spokes, sphere aliases,
+ * and reference links to https://genekeys.com/gene-key-N/.
+ *
+ * Pass `{ labels: true }` to opt into Richard Rudd's descriptive terminology
+ * (192 Shadow / Gift / Siddhi keywords and 21 Codon Ring names; credited to
+ * Gene Keys Publishing Ltd and excluded from the MIT license — see NOTICE).
+ *
+ * @param {object} humanDesignResult - Output from calculateHumanDesign()
+ * @param {object} [options={}]
+ * @param {boolean} [options.labels=false] - Opt into Shadow/Gift/Siddhi & Codon Ring name labels
  */
-export const GENE_KEY_SPECTRUM = {
-  1: ['Entropy', 'Freshness', 'Beauty'],
-  2: ['Dislocation', 'Orientation', 'Unity'],
-  3: ['Chaos', 'Innovation', 'Innocence'],
-  4: ['Intolerance', 'Understanding', 'Forgiveness'],
-  5: ['Impatience', 'Patience', 'Timelessness'],
-  6: ['Conflict', 'Diplomacy', 'Peace'],
-  7: ['Division', 'Guidance', 'Virtue'],
-  8: ['Mediocrity', 'Style', 'Exquisiteness'],
-  9: ['Inertia', 'Determination', 'Invincibility'],
-  10: ['Self-Obsession', 'Naturalness', 'Being'],
-  11: ['Obscurity', 'Idealism', 'Light'],
-  12: ['Vanity', 'Discrimination', 'Purity'],
-  13: ['Discord', 'Discernment', 'Empathy'],
-  14: ['Compromise', 'Competence', 'Bounteousness'],
-  15: ['Dullness', 'Magnetism', 'Florescence'],
-  16: ['Indifference', 'Versatility', 'Mastery'],
-  17: ['Opinion', 'Far-Sightedness', 'Omniscience'],
-  18: ['Judgement', 'Integrity', 'Perfection'],
-  19: ['Co-Dependence', 'Sensitivity', 'Sacrifice'],
-  20: ['Superficiality', 'Self-Assurance', 'Presence'],
-  21: ['Control', 'Authority', 'Valour'],
-  22: ['Dishonour', 'Graciousness', 'Grace'],
-  23: ['Complexity', 'Simplicity', 'Quintessence'],
-  24: ['Addiction', 'Invention', 'Silence'],
-  25: ['Constriction', 'Acceptance', 'Universal Love'],
-  26: ['Pride', 'Artfulness', 'Invisibility'],
-  27: ['Selfishness', 'Altruism', 'Selflessness'],
-  28: ['Purposelessness', 'Totality', 'Immortality'],
-  29: ['Half-Heartedness', 'Commitment', 'Devotion'],
-  30: ['Desire', 'Lightness', 'Rapture'],
-  31: ['Arrogance', 'Leadership', 'Humility'],
-  32: ['Failure', 'Preservation', 'Veneration'],
-  33: ['Forgetting', 'Mindfulness', 'Revelation'],
-  34: ['Force', 'Strength', 'Majesty'],
-  35: ['Hunger', 'Adventure', 'Boundlessness'],
-  36: ['Turbulence', 'Humanity', 'Compassion'],
-  37: ['Weakness', 'Equality', 'Tenderness'],
-  38: ['Struggle', 'Perseverance', 'Honour'],
-  39: ['Provocation', 'Dynamism', 'Liberation'],
-  40: ['Exhaustion', 'Resolve', 'Divine Will'],
-  41: ['Fantasy', 'Anticipation', 'Emanation'],
-  42: ['Expectation', 'Detachment', 'Celebration'],
-  43: ['Deafness', 'Insight', 'Epiphany'],
-  44: ['Interference', 'Teamwork', 'Synarchy'],
-  45: ['Dominance', 'Synergy', 'Communion'],
-  46: ['Seriousness', 'Delight', 'Ecstasy'],
-  47: ['Oppression', 'Transmutation', 'Transfiguration'],
-  48: ['Inadequacy', 'Resourcefulness', 'Wisdom'],
-  49: ['Reaction', 'Revolution', 'Rebirth'],
-  50: ['Corruption', 'Equilibrium', 'Harmony'],
-  51: ['Agitation', 'Initiative', 'Awakening'],
-  52: ['Stress', 'Restraint', 'Stillness'],
-  53: ['Immaturity', 'Expansion', 'Superabundance'],
-  54: ['Greed', 'Aspiration', 'Ascension'],
-  55: ['Victimisation', 'Freedom', 'Freedom'],
-  56: ['Distraction', 'Enrichment', 'Intoxication'],
-  57: ['Unease', 'Intuition', 'Clarity'],
-  58: ['Dissatisfaction', 'Vitality', 'Bliss'],
-  59: ['Dishonesty', 'Intimacy', 'Transparency'],
-  60: ['Limitation', 'Realism', 'Justice'],
-  61: ['Psychosis', 'Inspiration', 'Sanctity'],
-  62: ['Intellect', 'Precision', 'Impeccability'],
-  63: ['Doubt', 'Inquiry', 'Truth'],
-  64: ['Confusion', 'Imagination', 'Illumination']
-};
-
-/**
- * Calculate Gene Keys Hologenetic Profile from Human Design data
- *
- * The Gene Keys profile uses the same planetary positions as Human Design
- * but interprets them through the Shadow/Gift/Siddhi spectrum.
- *
- * Activation Sequence (4 Prime Gifts):
- * - Life's Work: Natal Sun (conscious purpose)
- * - Evolution: Natal Earth (life's challenge)
- * - Radiance: Design Sun (health and wellbeing)
- * - Purpose: Design Earth (hidden gift)
- *
- * Venus Sequence (relationships):
- * - Attraction: Design Moon
- * - IQ: Natal Venus
- * - EQ: Natal Mars
- * - SQ: Design Venus
- *
- * Pearl Sequence (prosperity):
- * - Vocation: Design Mars
- * - Culture: Design Jupiter
- * - Pearl: Natal Jupiter
- *
- * Source: https://genekeys.com/docs/what-planets-does-each-sphere-of-the-golden-path-profile-correlate-to/
- */
-export function calculateGeneKeys(humanDesignResult) {
+export function calculateGeneKeys(humanDesignResult, options = {}) {
+  const labels = Boolean(options?.labels);
   const { personality, design } = humanDesignResult.gates;
+  const inheritedFrame = humanDesignResult.meta?.frame ?? {
+    zodiac: 'tropical',
+    ayanamsa: null,
+    label: 'Tropical',
+    offsetDeg: 0,
+    designInstant: 'tropical-88deg-solar-arc'
+  };
 
-  // Helper to create sphere data (now includes line number)
+  // Helper to create sphere data (structural by default; optional Rudd labels behind labels: true)
   const createSphere = (gateData, sphereName) => {
     const gate = gateData?.gate || gateData;
     const line = gateData?.line || null;
-    return {
+    const base = {
       key: gate,
-      line: line,
+      line,
       keyLine: line ? `${gate}.${line}` : String(gate),
-      name: GATES[gate]?.name || `Gate ${gate}`,
       sphere: sphereName,
-      shadow: GENE_KEY_SPECTRUM[gate]?.[0] || 'Shadow',
-      gift: GENE_KEY_SPECTRUM[gate]?.[1] || 'Gift',
-      siddhi: GENE_KEY_SPECTRUM[gate]?.[2] || 'Siddhi',
-      spectrum: GENE_KEY_SPECTRUM[gate] || ['Shadow', 'Gift', 'Siddhi']
+      programmingPartner: getProgrammingPartner(gate),
+      codonRing: getCodonRing(gate, { labels }),
+      url: `https://genekeys.com/gene-key-${gate}/`
     };
+    if (labels) {
+      const triad = GENE_KEY_SPECTRUM[gate] || ['Shadow', 'Gift', 'Siddhi'];
+      base.name = GATES[gate]?.name || `Gate ${gate}`;
+      base.shadow = triad[0];
+      base.gift = triad[1];
+      base.siddhi = triad[2];
+      base.spectrum = [...triad];
+    }
+    return base;
   };
 
-  // ACTIVATION SEQUENCE - The 4 Prime Gifts
+  // ACTIVATION SEQUENCE - The 4 Prime Spheres
   const activationSequence = {
     lifeWork: createSphere(personality.sun, "Life's Work"),
-    evolution: createSphere(personality.earth, "Evolution"),
-    radiance: createSphere(design.sun, "Radiance"),
-    purpose: createSphere(design.earth, "Purpose")
+    evolution: createSphere(personality.earth, 'Evolution'),
+    radiance: createSphere(design.sun, 'Radiance'),
+    purpose: createSphere(design.earth, 'Purpose')
   };
 
   // VENUS SEQUENCE - Relationships
   const venusSequence = {
-    attraction: createSphere(design.moon, "Attraction"),
-    iq: createSphere(personality.venus, "IQ"),
-    eq: createSphere(personality.mars, "EQ"),
-    sq: createSphere(design.venus, "SQ")
+    attraction: createSphere(design.moon, 'Attraction'),
+    iq: createSphere(personality.venus, 'IQ'),
+    eq: createSphere(personality.mars, 'EQ'),
+    sq: createSphere(design.venus, 'SQ')
   };
 
   // PEARL SEQUENCE - Prosperity
   const pearlSequence = {
-    vocation: createSphere(design.mars, "Vocation"),
-    culture: createSphere(design.jupiter, "Culture"),
-    pearl: createSphere(personality.jupiter, "Pearl")
+    vocation: createSphere(design.mars, 'Vocation'),
+    culture: createSphere(design.jupiter, 'Culture'),
+    pearl: createSphere(personality.jupiter, 'Pearl')
   };
 
-  // Calculate the 3 Pathways of the Activation Sequence
-  const pathways = {
-    challenge: `${activationSequence.lifeWork.key} → ${activationSequence.evolution.key}`,
-    breakthrough: `${activationSequence.evolution.key} → ${activationSequence.radiance.key}`,
-    coreStability: `${activationSequence.radiance.key} → ${activationSequence.purpose.key}`
+  // Core is the same Gene Key as Vocation (Design Mars) - viewed through Venus lens
+  const core = createSphere(design.mars, 'Core');
+
+  // Brand is the same Gene Key as Life's Work (Personality Sun) - viewed through Pearl lens
+  const brand = createSphere(personality.sun, 'Brand');
+
+  // Unified sphere lookup map (13 sphere ids; core===vocation and brand===lifeWork)
+  const spheres = {
+    lifeWork: activationSequence.lifeWork,
+    evolution: activationSequence.evolution,
+    radiance: activationSequence.radiance,
+    purpose: activationSequence.purpose,
+    attraction: venusSequence.attraction,
+    iq: venusSequence.iq,
+    eq: venusSequence.eq,
+    sq: venusSequence.sq,
+    core,
+    vocation: pearlSequence.vocation,
+    culture: pearlSequence.culture,
+    pearl: pearlSequence.pearl,
+    brand
   };
 
-  // Core is the same Gene Key as Vocation (Design Mars) - viewed through Venus Sequence lens
-  const core = createSphere(design.mars, "Core");
+  const aliases = {
+    core: 'vocation',
+    brand: 'lifeWork'
+  };
 
-  // Brand is the same Gene Key as Life's Work (Personality Sun) - viewed through Pearl Sequence lens
-  const brand = createSphere(personality.sun, "Brand");
+  // All 11 pathways across Activation, Venus, and Pearl sequences
+  const mkPathway = (id, sequence, from, to, style = 'solid', via = undefined) => ({
+    id,
+    sequence,
+    from,
+    to,
+    fromKey: spheres[from].keyLine,
+    toKey: spheres[to].keyLine,
+    style,
+    ...(via ? { via } : {})
+  });
 
-  // All unique Gene Keys in the profile (11 total, but some spheres share keys)
+  const pathways = [
+    mkPathway('challenge', 'activation', 'lifeWork', 'evolution', 'solid'),
+    mkPathway('breakthrough', 'activation', 'evolution', 'radiance', 'dashed', 'sq'),
+    mkPathway('coreStability', 'activation', 'radiance', 'purpose', 'solid'),
+    mkPathway('dharma', 'venus', 'purpose', 'attraction', 'solid'),
+    mkPathway('karma', 'venus', 'attraction', 'iq', 'solid'),
+    mkPathway('intelligence', 'venus', 'iq', 'eq', 'solid'),
+    mkPathway('love', 'venus', 'eq', 'sq', 'solid'),
+    mkPathway('realisation', 'venus', 'sq', 'core', 'solid'),
+    mkPathway('initiative', 'pearl', 'vocation', 'culture', 'solid'),
+    mkPathway('growth', 'pearl', 'culture', 'brand', 'solid'),
+    mkPathway('service', 'pearl', 'brand', 'vocation', 'solid')
+  ];
+
+  // 3 Pearl dashed spokes (no pathway enters the Pearl; dashed spokes link Pearl to Brand/Vocation/Culture)
+  const spokes = [
+    { sequence: 'pearl', from: 'pearl', to: 'brand', fromKey: spheres.pearl.keyLine, toKey: spheres.brand.keyLine, style: 'dashed' },
+    { sequence: 'pearl', from: 'pearl', to: 'vocation', fromKey: spheres.pearl.keyLine, toKey: spheres.vocation.keyLine, style: 'dashed' },
+    { sequence: 'pearl', from: 'pearl', to: 'culture', fromKey: spheres.pearl.keyLine, toKey: spheres.culture.keyLine, style: 'dashed' }
+  ];
+
+  // All 11 distinct sphere positions in the profile
   const allKeys = [
     activationSequence.lifeWork,
     activationSequence.evolution,
@@ -1077,12 +1170,12 @@ export function calculateGeneKeys(humanDesignResult) {
     venusSequence.iq,
     venusSequence.eq,
     venusSequence.sq,
-    pearlSequence.vocation, // Same as Core
+    pearlSequence.vocation,
     pearlSequence.culture,
     pearlSequence.pearl
   ];
 
-  return {
+  const result = {
     // Activation Sequence (primary)
     ...activationSequence,
 
@@ -1092,31 +1185,67 @@ export function calculateGeneKeys(humanDesignResult) {
     pearlSequence,
 
     // Shared spheres (same Gene Key, different lens)
-    core, // Same as vocation
-    brand, // Same as lifeWork
+    core,
+    brand,
 
-    // Pathways
+    // Complete structural map, aliases, 11 pathways, and 3 Pearl spokes
+    spheres,
+    aliases,
     pathways,
+    spokes,
 
     // All Gene Keys in profile
     allKeys,
 
-    // Summary
-    primeGifts: [
+    meta: {
+      frame: inheritedFrame,
+      labels
+    },
+
+    summary: labels
+      ? `Life's Work: ${activationSequence.lifeWork.keyLine} (${activationSequence.lifeWork.gift}), ` +
+        `Evolution: ${activationSequence.evolution.keyLine} (${activationSequence.evolution.gift}), ` +
+        `Radiance: ${activationSequence.radiance.keyLine} (${activationSequence.radiance.gift}), ` +
+        `Purpose: ${activationSequence.purpose.keyLine} (${activationSequence.purpose.gift})`
+      : `Life's Work: ${activationSequence.lifeWork.keyLine}, ` +
+        `Evolution: ${activationSequence.evolution.keyLine}, ` +
+        `Radiance: ${activationSequence.radiance.keyLine}, ` +
+        `Purpose: ${activationSequence.purpose.keyLine}`,
+
+    note: 'Gene Keys profile calculated from Human Design planetary positions (credit: Gene Keys® by Richard Rudd, https://genekeys.com)'
+  };
+
+  if (labels) {
+    result.primeGifts = [
       activationSequence.lifeWork.gift,
       activationSequence.evolution.gift,
       activationSequence.radiance.gift,
       activationSequence.purpose.gift
-    ],
+    ];
+    result.labelsCredit = GENE_KEYS_LABELS_CREDIT;
+  }
 
-    summary: `Life's Work: ${activationSequence.lifeWork.keyLine} (${activationSequence.lifeWork.gift}), ` +
-             `Evolution: ${activationSequence.evolution.keyLine} (${activationSequence.evolution.gift}), ` +
-             `Radiance: ${activationSequence.radiance.keyLine} (${activationSequence.radiance.gift}), ` +
-             `Purpose: ${activationSequence.purpose.keyLine} (${activationSequence.purpose.gift})`,
-
-    note: 'Gene Keys profile calculated from Human Design planetary positions'
-  };
+  return result;
 }
 
-export { GATES, CHANNELS, CENTERS, TYPES, PROFILES, AUTHORITIES, CIRCUIT_GROUPS, LINE_NAMES, longitudeToGate, longitudeToLine, longitudeToColor, longitudeToTone, longitudeToBase };
+export {
+  GATES,
+  GATE_ORDER,
+  CHANNELS,
+  CENTERS,
+  TYPES,
+  PROFILES,
+  AUTHORITIES,
+  CIRCUIT_GROUPS,
+  LINE_NAMES,
+  CODON_RINGS,
+  PROGRAMMING_PARTNERS,
+  getCodonRing,
+  getProgrammingPartner,
+  longitudeToGate,
+  longitudeToLine,
+  longitudeToColor,
+  longitudeToTone,
+  longitudeToBase
+};
 export default calculateHumanDesign;

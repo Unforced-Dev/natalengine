@@ -442,4 +442,39 @@ describe('Astro Cartography - same frame as natal angles', async () => {
       }
     }
   });
+
+  test('deduplicates crossings/parans across multi-chart fixture (zero duplicate crossings)', () => {
+    const fixtures = [
+      ['1990-06-15', 14.5, -5],
+      ['1955-02-24', 19.25, -8],
+      ['1961-08-04', 19.4, -10],
+      ['1977-07-07', 7.117, -7],
+      ['2010-09-01', 12, 1]
+    ];
+
+    for (const [date, hour, tz] of fixtures) {
+      const acg = calculateAstroCartography(date, hour, tz);
+      assert.deepStrictEqual(acg.meta.frame, {
+        zodiac: 'n/a',
+        reason: 'angles are frame-independent'
+      });
+
+      const byPair = new Map();
+      for (const p of acg.parans) {
+        const key = [`${p.planet1}:${p.angle1}`, `${p.planet2}:${p.angle2}`].sort().join('|');
+        const existing = byPair.get(key) || [];
+        for (const prev of existing) {
+          let dLon = Math.abs(prev.lon - p.lon);
+          if (dLon > 180) dLon = 360 - dLon;
+          const dist = Math.hypot(prev.lat - p.lat, dLon);
+          assert.ok(
+            dist >= 5,
+            `${date}: duplicate crossing for ${key} within 5° (${dist.toFixed(2)}°)`
+          );
+        }
+        existing.push(p);
+        byPair.set(key, existing);
+      }
+    }
+  });
 });

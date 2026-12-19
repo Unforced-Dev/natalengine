@@ -1,0 +1,31 @@
+NatalEngine Notice & Third-Party Terminology Attribution
+========================================================
+
+1. Code, Astronomy, and Structural Math (MIT License)
+-----------------------------------------------------
+All source code, ephemeris calculations, zodiac frame/ayanamsa math, astrological
+house algorithms, astrocartography geometry, timing cycle calculations, the 64-gate
+wheel math, amino-acid codon groupings, and SVG renderers in this repository are
+licensed under the MIT License (see LICENSE).
+
+2. Optional Gene Keys Terminology (Excluded from MIT Relicensing)
+-----------------------------------------------------------------
+The optional descriptive label tables in `src/data/gene-key-labels.js` — specifically:
+  - The 192 Shadow / Gift / Siddhi spectrum keywords (`GENE_KEY_SPECTRUM`), and
+  - The 21 Codon Ring names (`CODON_RING_LABELS`, e.g. "Ring of Fire")
+
+are the creative work and terminology of Richard Rudd / Gene Keys Publishing Ltd
+(https://genekeys.com). Gene Keys® is a registered trademark of Gene Keys Publishing Ltd.
+
+These label tables are NOT covered by the MIT License grant and may NOT be relicensed
+under MIT. They are included solely as opt-in descriptive reference data (disabled by
+default; enabled only when a caller explicitly passes `{ labels: true }`), with credit
+and reference links to https://genekeys.com/gene-key-N/.
+
+NatalEngine is an independent open-source project and is not affiliated with, endorsed
+by, or sponsored by Gene Keys Publishing Ltd or Jovian Archive Corporation.
+
+In accordance with genekeys.com Terms & Conditions (§22 regarding AI/LLM systems),
+all NatalEngine MCP server tools disable Gene Keys terminology labels by default
+(`labels: false`) and emit only structural key numbers, lines, wheel-opposite
+programming partners, pathway endpoints, and biochemical amino-acid codon groupings.

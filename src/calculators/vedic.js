@@ -16,48 +16,14 @@
  * - Lahiri ephemeris standards
  */
 
-import { calculateBirthPositions, dateToJulianDay, formatDegree } from './astronomy.js';
+import { calculateBirthPositions, dateToJulianDay, formatDegree, localToUtcMs } from './astronomy.js';
+import { calculateLahiriAyanamsa, toFrame, resolveFrame } from './ayanamsa.js';
+
+export { calculateLahiriAyanamsa };
 
 // ============================================================================
-// AYANAMSA CALCULATION
+// AYANAMSA CALCULATION (delegated to ayanamsa.js registry)
 // ============================================================================
-
-/**
- * Calculate Lahiri (Chitrapaksha) Ayanamsa
- *
- * Based on Spica (Chitra) at exactly 0° Libra
- * Reference: Indian Calendar Reform Committee, 1955
- *
- * The official Lahiri ayanamsa was fixed at 23°15'00" on March 21, 1956
- *
- * Formula derived from:
- * - Base value: 23°51'25" at J2000.0 (Jan 1, 2000)
- * - Precession rate: 50.291" per year + 1.11161" per century (second order)
- *
- * @param {number} jd - Julian Day number
- * @returns {number} Ayanamsa in degrees
- */
-export function calculateLahiriAyanamsa(jd) {
-  // Julian centuries from J2000.0 (Jan 1, 2000, 12:00 TT)
-  const T = (jd - 2451545.0) / 36525;
-
-  // Lahiri ayanamsa at J2000.0: 23°51'25" = 23.856944°
-  // This is computed backwards from the 1956 reference point
-  const ayanamsaJ2000 = 23.856944;
-
-  // Annual precession in degrees (50.291 arcseconds = 0.01397° per year)
-  // Plus second-order term (1.11161 arcseconds per century squared)
-  const precessionPerYear = 50.291 / 3600; // Convert arcseconds to degrees
-  const secondOrderTerm = 1.11161 / 3600 / 100; // Per century squared
-
-  // Years since J2000.0
-  const years = T * 100;
-
-  // Calculate ayanamsa with linear and second-order terms
-  const ayanamsa = ayanamsaJ2000 + (precessionPerYear * years) + (secondOrderTerm * T * T);
-
-  return ayanamsa;
-}
 
 /**
  * Get ayanamsa for a specific date
@@ -83,11 +49,7 @@ export function getAyanamsaForDate(year, month, day, hour = 12) {
  * @returns {number} Sidereal longitude (0-360)
  */
 export function tropicalToSidereal(tropicalLongitude, ayanamsa) {
-  let siderealLong = tropicalLongitude - ayanamsa;
-  // Normalize to 0-360
-  if (siderealLong < 0) siderealLong += 360;
-  if (siderealLong >= 360) siderealLong -= 360;
-  return siderealLong;
+  return toFrame(tropicalLongitude, ayanamsa);
 }
 
 // ============================================================================
@@ -173,25 +135,27 @@ export const NAKSHATRAS = [
  * @returns {Object} Nakshatra information with pada
  */
 export function getNakshatra(siderealLongitude) {
+  // Normalize longitude into [0, 360), catching float rounding up to 360
+  let normalized = ((siderealLongitude % 360) + 360) % 360;
+  if (normalized >= 360) normalized = 0;
+
   // Each nakshatra spans 13°20' = 13.33333...°
   const nakshatraSpan = 360 / 27; // 13.333...
   const padaSpan = nakshatraSpan / 4; // 3.333...
 
-  const nakshatraIndex = Math.floor(siderealLongitude / nakshatraSpan);
+  const nakshatraIndex = Math.min(26, Math.max(0, Math.floor(normalized / nakshatraSpan)));
   const nakshatra = NAKSHATRAS[nakshatraIndex];
 
-  // Calculate pada (1-4)
-  const positionInNakshatra = siderealLongitude % nakshatraSpan;
-  const pada = Math.floor(positionInNakshatra / padaSpan) + 1;
-
-  // Calculate exact degree within nakshatra
-  const degreeInNakshatra = positionInNakshatra;
+  const startDegree = nakshatraIndex * nakshatraSpan;
+  // Offset from startDegree so clamping index 26 never wraps back to 0 via %
+  const degreeInNakshatra = Math.min(nakshatraSpan, Math.max(0, normalized - startDegree));
+  const pada = Math.min(4, Math.max(1, Math.floor(degreeInNakshatra / padaSpan) + 1));
 
   return {
     ...nakshatra,
     pada,
     degreeInNakshatra,
-    startDegree: nakshatraIndex * nakshatraSpan,
+    startDegree,
     endDegree: (nakshatraIndex + 1) * nakshatraSpan
   };
 }
@@ -301,6 +265,190 @@ export function getCurrentDasha(dashas, currentDate = new Date()) {
   return dashas[dashas.length - 1]; // Return last if beyond range
 }
 
+const DAY_MS = 86400000;
+const DASHA_YEAR_MS = 365.25 * DAY_MS;
+
+/**
+ * Calculate active Vimshottari Mahadasha, Antardasha (Bhukti), and Pratyantardasha
+ * at `targetUtMs`, plus all transitions across `[windowStartMs, windowEndMs]`.
+ *
+ * Uses exact UTC millisecond durations (365.25 days/year, host-TZ independent)
+ * and shifts the birth Mahadasha start backward by the already-elapsed fraction
+ * of the birth nakshatra so Antardasha/Pratyantardasha boundaries align accurately.
+ *
+ * @param {Object} moonNakshatra - Moon's nakshatra info from getNakshatra()
+ * @param {number} birthUtMs - Birth instant in UT ms
+ * @param {number} targetUtMs - Target instant in UT ms
+ * @param {number} [windowStartMs=targetUtMs] - Transition scan window start (UT ms)
+ * @param {number} [windowEndMs=targetUtMs] - Transition scan window end (UT ms)
+ * @returns {Object} Active Mahadasha, Antardasha, Pratyantardasha, and window transitions
+ */
+export function calculateVimshottariSubPeriods(
+  moonNakshatra,
+  birthUtMs,
+  targetUtMs,
+  windowStartMs = targetUtMs,
+  windowEndMs = targetUtMs
+) {
+  const birthLord = moonNakshatra.lord;
+  const startIdx = DASHA_ORDER.indexOf(birthLord);
+  const nakshatraSpan = 360 / 27;
+  const proportionElapsed = moonNakshatra.degreeInNakshatra / nakshatraSpan;
+
+  // Build up to 2 full 120-year cycles so dates past 120y or early in life resolve cleanly
+  const firstFullDurationMs = DASHA_YEARS[birthLord] * DASHA_YEAR_MS;
+  let mahaCursor = birthUtMs - proportionElapsed * firstFullDurationMs;
+
+  const mahadashas = [];
+  for (let i = 0; i < 18; i++) {
+    const lord = DASHA_ORDER[(startIdx + i) % 9];
+    const fullDurationMs = DASHA_YEARS[lord] * DASHA_YEAR_MS;
+    const startMs = mahaCursor;
+    const endMs = mahaCursor + fullDurationMs;
+    mahadashas.push({
+      lord,
+      rawStartMs: startMs,
+      startMs: i === 0 ? birthUtMs : startMs,
+      endMs,
+      fullDurationMs
+    });
+    mahaCursor = endMs;
+  }
+
+  const formatPeriod = (lord, startMs, endMs) => ({
+    lord,
+    startDate: new Date(startMs).toISOString(),
+    endDate: new Date(endMs).toISOString(),
+    durationDays: Math.round(((endMs - startMs) / DAY_MS) * 10) / 10,
+    remainingDays: Math.max(0, Math.round(((endMs - targetUtMs) / DAY_MS) * 10) / 10)
+  });
+
+  // Expand Antardasha and Pratyantardasha for any Mahadasha overlapping [windowStartMs, windowEndMs] or targetUtMs
+  const scanStart = Math.min(windowStartMs, targetUtMs);
+  const scanEnd = Math.max(windowEndMs, targetUtMs);
+
+  let activeMaha = null;
+  let activeAntar = null;
+  let activePratyantar = null;
+  const transitions = [];
+
+  for (let mIdx = 0; mIdx < mahadashas.length; mIdx++) {
+    const maha = mahadashas[mIdx];
+    if (maha.endMs < scanStart || maha.startMs > scanEnd) continue;
+
+    if (targetUtMs >= maha.startMs && targetUtMs < maha.endMs) {
+      activeMaha = formatPeriod(maha.lord, maha.startMs, maha.endMs);
+    }
+
+    if (mIdx > 0 && maha.startMs >= windowStartMs && maha.startMs <= windowEndMs) {
+      transitions.push({
+        level: 'mahadasha',
+        date: new Date(maha.startMs).toISOString(),
+        fromLord: mahadashas[mIdx - 1].lord,
+        toLord: maha.lord,
+        startDate: new Date(maha.startMs).toISOString(),
+        endDate: new Date(maha.endMs).toISOString()
+      });
+    }
+
+    // Antardashas within this Mahadasha
+    const mahaLordIdx = DASHA_ORDER.indexOf(maha.lord);
+    let antarCursor = maha.rawStartMs;
+    const antars = [];
+    for (let a = 0; a < 9; a++) {
+      const antarLord = DASHA_ORDER[(mahaLordIdx + a) % 9];
+      const antarDurMs = maha.fullDurationMs * (DASHA_YEARS[antarLord] / 120);
+      antars.push({
+        lord: antarLord,
+        startMs: antarCursor,
+        endMs: antarCursor + antarDurMs,
+        durationMs: antarDurMs
+      });
+      antarCursor += antarDurMs;
+    }
+
+    for (let aIdx = 0; aIdx < antars.length; aIdx++) {
+      const antar = antars[aIdx];
+      if (antar.endMs < scanStart || antar.startMs > scanEnd) continue;
+
+      const clampedAntarStart = Math.max(birthUtMs, antar.startMs);
+      if (targetUtMs >= clampedAntarStart && targetUtMs < antar.endMs) {
+        activeAntar = formatPeriod(antar.lord, clampedAntarStart, antar.endMs);
+      }
+
+      if (antar.startMs >= windowStartMs && antar.startMs <= windowEndMs && antar.startMs > birthUtMs) {
+        const prevAntarLord = aIdx > 0
+          ? antars[aIdx - 1].lord
+          : (mIdx > 0 ? DASHA_ORDER[(DASHA_ORDER.indexOf(mahadashas[mIdx - 1].lord) + 8) % 9] : null);
+        transitions.push({
+          level: 'antardasha',
+          date: new Date(antar.startMs).toISOString(),
+          mahadashaLord: maha.lord,
+          fromLord: prevAntarLord,
+          toLord: antar.lord,
+          startDate: new Date(antar.startMs).toISOString(),
+          endDate: new Date(antar.endMs).toISOString()
+        });
+      }
+
+      // Pratyantardashas within this Antardasha
+      const antarLordIdx = DASHA_ORDER.indexOf(antar.lord);
+      let pratCursor = antar.startMs;
+      const prats = [];
+      for (let p = 0; p < 9; p++) {
+        const pratLord = DASHA_ORDER[(antarLordIdx + p) % 9];
+        const pratDurMs = antar.durationMs * (DASHA_YEARS[pratLord] / 120);
+        prats.push({
+          lord: pratLord,
+          startMs: pratCursor,
+          endMs: pratCursor + pratDurMs
+        });
+        pratCursor += pratDurMs;
+      }
+
+      for (let pIdx = 0; pIdx < prats.length; pIdx++) {
+        const prat = prats[pIdx];
+        if (prat.endMs < scanStart || prat.startMs > scanEnd) continue;
+
+        const clampedPratStart = Math.max(birthUtMs, prat.startMs);
+        if (targetUtMs >= clampedPratStart && targetUtMs < prat.endMs) {
+          activePratyantar = formatPeriod(prat.lord, clampedPratStart, prat.endMs);
+        }
+
+        if (prat.startMs >= windowStartMs && prat.startMs <= windowEndMs && prat.startMs > birthUtMs) {
+          const prevPratLord = pIdx > 0
+            ? prats[pIdx - 1].lord
+            : aIdx > 0
+              ? DASHA_ORDER[(DASHA_ORDER.indexOf(antars[aIdx - 1].lord) + 8) % 9]
+              // Previous Mahadasha's last Antardasha (+8) and its last Pratyantardasha (+8)
+              : mIdx > 0
+                ? DASHA_ORDER[(DASHA_ORDER.indexOf(mahadashas[mIdx - 1].lord) + 16) % 9]
+                : null;
+          transitions.push({
+            level: 'pratyantardasha',
+            date: new Date(prat.startMs).toISOString(),
+            mahadashaLord: maha.lord,
+            antardashaLord: antar.lord,
+            fromLord: prevPratLord,
+            toLord: prat.lord,
+            startDate: new Date(prat.startMs).toISOString(),
+            endDate: new Date(prat.endMs).toISOString()
+          });
+        }
+      }
+    }
+  }
+
+  transitions.sort((a, b) => a.date.localeCompare(b.date));
+
+  return {
+    mahadasha: activeMaha,
+    antardasha: activeAntar,
+    pratyantardasha: activePratyantar,
+    transitions
+  };
+}
+
 // ============================================================================
 // MAIN VEDIC CHART CALCULATION
 // ============================================================================
@@ -327,15 +475,17 @@ export function formatSiderealDegree(siderealLongitude) {
  * @param {number} longitude - Birth longitude (optional)
  * @returns {Object} Complete Vedic chart
  */
-export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude = null, longitude = null) {
+export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude = null, longitude = null, options = {}) {
   // Parse birth date
   const [year, month, day] = birthDate.split('-').map(Number);
 
   // Get tropical positions from existing calculator
   const tropicalPositions = calculateBirthPositions(year, month, day, birthHour, timezone, latitude, longitude);
 
-  // Calculate ayanamsa for this date
-  const ayanamsa = calculateLahiriAyanamsa(tropicalPositions.julianDay);
+  // Resolve sidereal ayanamsa (Vedic defaults to Lahiri)
+  const vedicAyanamsaId = options?.ayanamsa ?? 'lahiri';
+  const resolvedFrame = resolveFrame({ frame: 'sidereal', ayanamsa: vedicAyanamsaId }, tropicalPositions.julianDay);
+  const ayanamsa = resolvedFrame.offsetDeg;
 
   // Convert all positions to sidereal
   const convertPosition = (planet, tropicalLong) => {
@@ -411,7 +561,15 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
     ayanamsa: {
       value: Math.round(ayanamsa * 10000) / 10000,
       formatted: formatDegree(ayanamsa),
-      system: 'Lahiri (Chitrapaksha)'
+      system: resolvedFrame.meta.label
+    },
+    meta: {
+      birthDate,
+      birthHour,
+      timezone,
+      latitude,
+      longitude,
+      frame: resolvedFrame.meta
     },
     moonSign: {
       rashi: positions.moon.rashi,
@@ -426,7 +584,7 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
     julianDay: tropicalPositions.julianDay,
     hasLocation: latitude !== null && longitude !== null,
     system: 'Vedic (Jyotish)',
-    note: 'Sidereal calculations using Lahiri Ayanamsa'
+    note: `Sidereal calculations using ${resolvedFrame.meta.label}`
   };
 }
 

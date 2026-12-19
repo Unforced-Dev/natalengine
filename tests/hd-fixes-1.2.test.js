@@ -113,7 +113,7 @@ test('activations carry color/tone/base substructure', () => {
 
 test('base subdivision math (6/6/6/5)', () => {
   // Gate 41 starts at exactly 302° — first base of first tone of first
-  // color of first line. One base = 0.005208333°.
+  // color of first line. One base = 5.625° / 1080 ≈ 0.0052083333°.
   assert.equal(longitudeToBase(302.0), 1);
   assert.equal(longitudeToBase(302.0 + 0.0052084), 2);
   assert.equal(longitudeToBase(302.0 + 4 * 0.0052084), 5);

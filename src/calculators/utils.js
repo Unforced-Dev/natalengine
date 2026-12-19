@@ -51,3 +51,21 @@ export function daysBetween(date1, date2) {
 export function createUTCDate(year, month, day) {
   return new Date(Date.UTC(year, month - 1, day));
 }
+
+/**
+ * Validate a UTC offset in hours.
+ * Real-world IANA UTC offsets span UTC-12:00 (Etc/GMT+12) to UTC+14:00 (Pacific/Kiritimati).
+ *
+ * @param {number|null|undefined} timezone - UTC offset in hours
+ * @param {string} [label='timezone'] - Parameter name for error messages
+ * @returns {number} Validated offset (defaults to 0 when null/undefined)
+ */
+export function validateUtcOffset(timezone, label = 'timezone') {
+  if (timezone === undefined || timezone === null) return 0;
+  if (typeof timezone !== 'number' || !Number.isFinite(timezone) || timezone < -12 || timezone > 14) {
+    throw new RangeError(
+      `Invalid ${label} ${JSON.stringify(timezone)}: UTC offset must be between -12 and +14 hours`
+    );
+  }
+  return timezone;
+}

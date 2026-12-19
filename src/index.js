@@ -13,8 +13,10 @@
  * const hd = calculateHumanDesign('1990-06-15', 14.5, -5);
  * console.log(hd.type.name); // "Generator"
  *
- * const gk = calculateGeneKeys(hd);
- * console.log(gk.activationSequence.lifeWork.gift); // "Discrimination"
+ * const gk = calculateGeneKeys(hd);                    // structural: keys, lines, rings, pathways
+ * console.log(gk.activationSequence.lifeWork.keyLine);
+ * const gkLabelled = calculateGeneKeys(hd, { labels: true }); // opt-in Rudd terms (see NOTICE)
+ * console.log(gkLabelled.activationSequence.lifeWork.gift);
  *
  * const vedic = calculateVedic('1990-06-15', 14.5, -5, 40.7128, -74.0060);
  * console.log(vedic.moonSign.summary); // "Moon in Simha (Leo), Purva Phalguni Nakshatra"
@@ -51,8 +53,25 @@ export {
   compareAstrology,
   compareHumanDesign,
   compareGeneKeys,
+  compareVedic,
   compareCharts
 } from './calculators/compatibility/index.js';
+
+// Ayanamsa registry & zodiac frame helpers
+export {
+  AYANAMSAS,
+  VALID_AYANAMSA_IDS,
+  ayanamsaOffset,
+  toFrame,
+  resolveFrame
+} from './calculators/ayanamsa.js';
+
+// Timing cycles engine
+export {
+  default as calculateTimingWindows,
+  DEFAULT_TIMING_PLANETS,
+  DEFAULT_TIMING_NATAL_POINTS
+} from './calculators/timing.js';
 
 // Profile storage (browser only)
 export {
@@ -85,6 +104,7 @@ export { analyzePenta } from './calculators/penta.js';
 // Data constants (for advanced users)
 export {
   GATES,
+  GATE_ORDER,
   CHANNELS,
   CENTERS,
   TYPES,
@@ -92,6 +112,10 @@ export {
   AUTHORITIES,
   CIRCUIT_GROUPS,
   GENE_KEY_SPECTRUM,
+  CODON_RINGS,
+  PROGRAMMING_PARTNERS,
+  getCodonRing,
+  getProgrammingPartner,
   LINE_NAMES,
   longitudeToGate,
   longitudeToLine,
@@ -100,6 +124,11 @@ export {
   longitudeToBase,
   determineDefinitionType
 } from './calculators/humandesign.js';
+
+export {
+  CODON_RING_LABELS,
+  GENE_KEYS_LABELS_CREDIT
+} from './data/gene-key-labels.js';
 
 // Pure SVG rendering (no DOM — runs in Node, Workers, browsers)
 export {
@@ -123,9 +152,10 @@ export {
   DASHA_ORDER,
   DASHA_YEARS,
   calculateLahiriAyanamsa,
+  calculateVimshottariSubPeriods,
   getNakshatra,
   getRashi
 } from './calculators/vedic.js';
 
 // Utility functions
-export { parseDateComponents, daysBetween } from './calculators/utils.js';
+export { parseDateComponents, daysBetween, validateUtcOffset } from './calculators/utils.js';

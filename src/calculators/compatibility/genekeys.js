@@ -1,72 +1,24 @@
 /**
  * Gene Keys Compatibility Calculator
  *
- * Analyzes compatibility between two Gene Keys hologenetic profiles:
+ * Analyzes compatibility between two Gene Keys profiles:
  * - Shared Gene Keys across spheres
- * - Complementary pairs (programming partners)
- * - Sequence alignment
- * - Venus sequence emotional resonance
- * - Pearl sequence vocational synergy
+ * - Complementary pairs (wheel-derived programming partners: gate at lon + 180°)
+ * - Shared biochemical amino-acid Codon Rings
+ * - Sequence alignment (Activation, Venus, Pearl)
+ *
+ * Respects `{ labels: false }` (default when input profiles omit labels) so
+ * zero Richard Rudd Shadow/Gift/Siddhi keywords or Codon Ring names are emitted
+ * unless explicitly opted in.
  */
 
-// Programming Partner pairs (codon ring relationships that create attraction)
-// These are Gene Keys that have a special resonance when combined
-const PROGRAMMING_PARTNERS = {
-  1: 2, 2: 1,     // Creative polarity
-  3: 60, 60: 3,   // Mutation partners
-  4: 49, 49: 4,   // Revolution of mind
-  5: 35, 35: 5,   // Patience and adventure
-  6: 37, 37: 6,   // Peace and family
-  7: 13, 13: 7,   // Guidance and listening
-  8: 14, 14: 8,   // Style and competence
-  9: 16, 16: 9,   // Focus and mastery
-  10: 15, 15: 10, // Self-love and magnetism
-  11: 12, 12: 11, // Light and purity
-  17: 18, 18: 17, // Far-sightedness and integrity
-  19: 33, 33: 19, // Sensitivity and mindfulness
-  20: 34, 34: 20, // Presence and power
-  21: 54, 54: 21, // Authority and aspiration
-  22: 47, 47: 22, // Grace and transmutation
-  23: 43, 43: 23, // Simplicity and insight
-  24: 27, 27: 24, // Invention and altruism
-  25: 46, 46: 25, // Universal love and delight
-  26: 45, 45: 26, // Artfulness and synergy
-  28: 32, 32: 28, // Totality and preservation
-  29: 30, 30: 29, // Commitment and lightness
-  31: 41, 41: 31, // Leadership and anticipation
-  36: 6, 6: 36,   // Humanity and diplomacy (override)
-  38: 39, 39: 38, // Perseverance and dynamism
-  40: 37, 37: 40, // Resolve and equality (override)
-  42: 53, 53: 42, // Detachment and expansion
-  44: 50, 50: 44, // Teamwork and equilibrium
-  48: 57, 57: 48, // Wisdom and intuition
-  51: 25, 25: 51, // Initiative and acceptance (override)
-  52: 58, 58: 52, // Restraint and vitality
-  55: 59, 59: 55, // Freedom and intimacy
-  56: 62, 62: 56, // Enrichment and precision
-  61: 62, 62: 61, // Inspiration and precision
-  63: 64, 64: 63  // Truth and illumination
-};
+import {
+  PROGRAMMING_PARTNERS,
+  getCodonRing,
+  GENE_KEY_SPECTRUM
+} from '../humandesign.js';
 
-// Gene Key themes for understanding resonance
-const KEY_THEMES = {
-  1: 'Creativity', 2: 'Direction', 3: 'Innovation', 4: 'Understanding',
-  5: 'Patience', 6: 'Peace', 7: 'Guidance', 8: 'Style',
-  9: 'Focus', 10: 'Self-Love', 11: 'Light', 12: 'Purity',
-  13: 'Listening', 14: 'Abundance', 15: 'Magnetism', 16: 'Mastery',
-  17: 'Vision', 18: 'Integrity', 19: 'Sensitivity', 20: 'Presence',
-  21: 'Authority', 22: 'Grace', 23: 'Simplicity', 24: 'Silence',
-  25: 'Love', 26: 'Art', 27: 'Altruism', 28: 'Purpose',
-  29: 'Devotion', 30: 'Lightness', 31: 'Leadership', 32: 'Preservation',
-  33: 'Mindfulness', 34: 'Strength', 35: 'Adventure', 36: 'Humanity',
-  37: 'Family', 38: 'Honor', 39: 'Liberation', 40: 'Will',
-  41: 'Imagination', 42: 'Completion', 43: 'Breakthrough', 44: 'Synarchy',
-  45: 'Communion', 46: 'Delight', 47: 'Transmutation', 48: 'Wisdom',
-  49: 'Rebirth', 50: 'Harmony', 51: 'Awakening', 52: 'Stillness',
-  53: 'Expansion', 54: 'Ascension', 55: 'Freedom', 56: 'Enrichment',
-  57: 'Clarity', 58: 'Bliss', 59: 'Transparency', 60: 'Justice',
-  61: 'Sanctity', 62: 'Precision', 63: 'Truth', 64: 'Illumination'
-};
+export { PROGRAMMING_PARTNERS };
 
 /**
  * Extract all Gene Keys from a profile as a simple set
@@ -74,7 +26,6 @@ const KEY_THEMES = {
 function extractAllKeys(profile) {
   const keys = new Set();
 
-  // Activation Sequence
   if (profile.activationSequence) {
     keys.add(profile.activationSequence.lifeWork?.key);
     keys.add(profile.activationSequence.evolution?.key);
@@ -82,7 +33,6 @@ function extractAllKeys(profile) {
     keys.add(profile.activationSequence.purpose?.key);
   }
 
-  // Venus Sequence
   if (profile.venusSequence) {
     keys.add(profile.venusSequence.attraction?.key);
     keys.add(profile.venusSequence.iq?.key);
@@ -90,50 +40,16 @@ function extractAllKeys(profile) {
     keys.add(profile.venusSequence.sq?.key);
   }
 
-  // Pearl Sequence
   if (profile.pearlSequence) {
     keys.add(profile.pearlSequence.vocation?.key);
     keys.add(profile.pearlSequence.culture?.key);
     keys.add(profile.pearlSequence.pearl?.key);
   }
 
-  // Remove undefined
   keys.delete(undefined);
+  keys.delete(null);
 
   return keys;
-}
-
-/**
- * Find shared Gene Keys between two profiles
- */
-function findSharedKeys(profileA, profileB) {
-  const keysA = extractAllKeys(profileA);
-  const keysB = extractAllKeys(profileB);
-
-  const shared = [];
-
-  for (const key of keysA) {
-    if (keysB.has(key)) {
-      // Find which spheres this key appears in for each person
-      const spheresA = findSpheresForKey(profileA, key);
-      const spheresB = findSpheresForKey(profileB, key);
-
-      shared.push({
-        key,
-        theme: KEY_THEMES[key] || `Key ${key}`,
-        shadow: profileA.activationSequence?.lifeWork?.shadow || '',
-        gift: profileA.activationSequence?.lifeWork?.gift || '',
-        siddhi: profileA.activationSequence?.lifeWork?.siddhi || '',
-        spheresA,
-        spheresB,
-        resonance: spheresA.some(s => spheresB.includes(s))
-          ? 'Same sphere - deep recognition'
-          : 'Different spheres - complementary expression'
-      });
-    }
-  }
-
-  return shared;
 }
 
 /**
@@ -142,30 +58,66 @@ function findSharedKeys(profileA, profileB) {
 function findSpheresForKey(profile, key) {
   const spheres = [];
 
-  // Check Activation Sequence
   if (profile.activationSequence?.lifeWork?.key === key) spheres.push("Life's Work");
-  if (profile.activationSequence?.evolution?.key === key) spheres.push("Evolution");
-  if (profile.activationSequence?.radiance?.key === key) spheres.push("Radiance");
-  if (profile.activationSequence?.purpose?.key === key) spheres.push("Purpose");
+  if (profile.activationSequence?.evolution?.key === key) spheres.push('Evolution');
+  if (profile.activationSequence?.radiance?.key === key) spheres.push('Radiance');
+  if (profile.activationSequence?.purpose?.key === key) spheres.push('Purpose');
 
-  // Check Venus Sequence
-  if (profile.venusSequence?.attraction?.key === key) spheres.push("Attraction");
-  if (profile.venusSequence?.iq?.key === key) spheres.push("IQ");
-  if (profile.venusSequence?.eq?.key === key) spheres.push("EQ");
-  if (profile.venusSequence?.sq?.key === key) spheres.push("SQ");
+  if (profile.venusSequence?.attraction?.key === key) spheres.push('Attraction');
+  if (profile.venusSequence?.iq?.key === key) spheres.push('IQ');
+  if (profile.venusSequence?.eq?.key === key) spheres.push('EQ');
+  if (profile.venusSequence?.sq?.key === key) spheres.push('SQ');
 
-  // Check Pearl Sequence
-  if (profile.pearlSequence?.vocation?.key === key) spheres.push("Vocation");
-  if (profile.pearlSequence?.culture?.key === key) spheres.push("Culture");
-  if (profile.pearlSequence?.pearl?.key === key) spheres.push("Pearl");
+  if (profile.pearlSequence?.vocation?.key === key) spheres.push('Vocation');
+  if (profile.pearlSequence?.culture?.key === key) spheres.push('Culture');
+  if (profile.pearlSequence?.pearl?.key === key) spheres.push('Pearl');
 
   return spheres;
 }
 
 /**
- * Find complementary programming partner pairs
+ * Find shared Gene Keys between two profiles
  */
-function findComplementaryPairs(profileA, profileB) {
+function findSharedKeys(profileA, profileB, labels) {
+  const keysA = extractAllKeys(profileA);
+  const keysB = extractAllKeys(profileB);
+
+  const shared = [];
+
+  for (const key of keysA) {
+    if (keysB.has(key)) {
+      const spheresA = findSpheresForKey(profileA, key);
+      const spheresB = findSpheresForKey(profileB, key);
+      const codonRing = getCodonRing(key, { labels });
+
+      const entry = {
+        key,
+        codonRing,
+        spheresA,
+        spheresB,
+        resonance: spheresA.some(s => spheresB.includes(s))
+          ? 'Same sphere - deep recognition'
+          : 'Different spheres - complementary expression'
+      };
+
+      if (labels) {
+        const triad = GENE_KEY_SPECTRUM[key] || ['', '', ''];
+        entry.shadow = triad[0];
+        entry.gift = triad[1];
+        entry.siddhi = triad[2];
+      }
+
+      shared.push(entry);
+    }
+  }
+
+  return shared;
+}
+
+/**
+ * Find complementary programming partner pairs (derived from wheel +180°)
+ */
+function findComplementaryPairs(profileA, profileB, labels) {
   const keysA = extractAllKeys(profileA);
   const keysB = extractAllKeys(profileB);
   const pairs = [];
@@ -173,25 +125,68 @@ function findComplementaryPairs(profileA, profileB) {
   for (const keyA of keysA) {
     const partner = PROGRAMMING_PARTNERS[keyA];
     if (partner && keysB.has(partner)) {
-      pairs.push({
+      const entry = {
         keyA,
         keyB: partner,
-        themeA: KEY_THEMES[keyA] || `Key ${keyA}`,
-        themeB: KEY_THEMES[partner] || `Key ${partner}`,
+        spheresA: findSpheresForKey(profileA, keyA),
+        spheresB: findSpheresForKey(profileB, partner),
         relationship: 'Programming Partners',
-        growthPath: `${KEY_THEMES[keyA]} and ${KEY_THEMES[partner]} create a powerful growth dynamic`
-      });
+        growthPath: labels
+          ? `Keys ${keyA} (${GENE_KEY_SPECTRUM[keyA]?.[1] || keyA}) and ${partner} (${GENE_KEY_SPECTRUM[partner]?.[1] || partner}) form a wheel-opposite programming partner polarity`
+          : `Keys ${keyA} and ${partner} are wheel-opposite programming partners (180° polarity)`
+      };
+      pairs.push(entry);
     }
   }
 
-  // Deduplicate (since pairs are bidirectional)
+  // Deduplicate (since pairs are symmetric involutions)
   const seen = new Set();
   return pairs.filter(pair => {
-    const key = [pair.keyA, pair.keyB].sort().join('-');
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const k = [pair.keyA, pair.keyB].sort((a, b) => a - b).join('-');
+    if (seen.has(k)) return false;
+    seen.add(k);
     return true;
   });
+}
+
+/**
+ * Find biochemical amino-acid Codon Rings shared across both profiles
+ */
+function findSharedCodonRings(profileA, profileB, labels) {
+  const keysA = extractAllKeys(profileA);
+  const keysB = extractAllKeys(profileB);
+
+  const ringsA = new Map();
+  for (const k of keysA) {
+    const ring = getCodonRing(k, { labels });
+    if (!ring) continue;
+    if (!ringsA.has(ring.id)) ringsA.set(ring.id, { ring, keysA: [] });
+    ringsA.get(ring.id).keysA.push(k);
+  }
+
+  const ringsB = new Map();
+  for (const k of keysB) {
+    const ring = getCodonRing(k, { labels });
+    if (!ring) continue;
+    if (!ringsB.has(ring.id)) ringsB.set(ring.id, { ring, keysB: [] });
+    ringsB.get(ring.id).keysB.push(k);
+  }
+
+  const shared = [];
+  for (const [ringId, dataA] of ringsA.entries()) {
+    const dataB = ringsB.get(ringId);
+    if (!dataB) continue;
+    shared.push({
+      id: dataA.ring.id,
+      aminoAcid: dataA.ring.aminoAcid,
+      ...(dataA.ring.name ? { name: dataA.ring.name } : {}),
+      gates: dataA.ring.gates,
+      keysA: dataA.keysA.sort((a, b) => a - b),
+      keysB: dataB.keysB.sort((a, b) => a - b)
+    });
+  }
+
+  return shared;
 }
 
 /**
@@ -205,15 +200,12 @@ function analyzeActivationAlignment(profileA, profileB) {
     return { lifeWorkHarmony: 0.5, evolutionSync: 0.5, purposeConnection: 0.5, description: 'Incomplete data' };
   }
 
-  // Check Life's Work connection
   const lifeWorkMatch = seqA.lifeWork?.key === seqB.lifeWork?.key;
   const lifeWorkPartner = PROGRAMMING_PARTNERS[seqA.lifeWork?.key] === seqB.lifeWork?.key;
 
-  // Check Purpose connection
   const purposeMatch = seqA.purpose?.key === seqB.purpose?.key;
   const purposePartner = PROGRAMMING_PARTNERS[seqA.purpose?.key] === seqB.purpose?.key;
 
-  // Check if one's Life's Work supports other's Evolution
   const crossSupport =
     seqA.lifeWork?.key === seqB.evolution?.key ||
     seqB.lifeWork?.key === seqA.evolution?.key;
@@ -223,13 +215,13 @@ function analyzeActivationAlignment(profileA, profileB) {
 
   let description = '';
   if (lifeWorkMatch) {
-    description = 'Same Life\'s Work Key - deeply understand each other\'s purpose';
+    description = "Same Life's Work Key - shared primary theme";
   } else if (lifeWorkPartner) {
-    description = 'Life\'s Work Keys are programming partners - catalyze each other\'s gifts';
+    description = "Life's Work Keys are programming partners - opposite polarities on the wheel";
   } else if (crossSupport) {
-    description = 'One\'s purpose supports the other\'s evolution - growth partnership';
+    description = "One's Life's Work matches the other's Evolution - cross-polarity support";
   } else {
-    description = 'Different primary keys - bring diverse gifts to each other';
+    description = 'Different primary keys across Activation Sequence';
   }
 
   return {
@@ -251,15 +243,12 @@ function analyzeVenusAlignment(profileA, profileB) {
     return { attractionDynamic: 'Unknown', emotionalResonance: 0.5, description: 'Incomplete data' };
   }
 
-  // Attraction sphere comparison
   const attractionMatch = venusA.attraction?.key === venusB.attraction?.key;
   const attractionPartner = PROGRAMMING_PARTNERS[venusA.attraction?.key] === venusB.attraction?.key;
 
-  // EQ (emotional) comparison
   const eqMatch = venusA.eq?.key === venusB.eq?.key;
   const eqPartner = PROGRAMMING_PARTNERS[venusA.eq?.key] === venusB.eq?.key;
 
-  // SQ (spiritual) comparison
   const sqMatch = venusA.sq?.key === venusB.sq?.key;
 
   let attractionDynamic = 'Standard';
@@ -278,13 +267,13 @@ function analyzeVenusAlignment(profileA, profileB) {
 
   let description = '';
   if (attractionMatch) {
-    description = `Both have Key ${venusA.attraction?.key} in Attraction - instant recognition and magnetic pull`;
+    description = `Both have Key ${venusA.attraction?.key} in Attraction - mirrored relational pattern`;
   } else if (attractionPartner) {
-    description = `Attraction Keys ${venusA.attraction?.key} and ${venusB.attraction?.key} are programming partners - powerful attraction`;
+    description = `Attraction Keys ${venusA.attraction?.key} and ${venusB.attraction?.key} are programming partners - 180° polarity`;
   } else if (eqMatch) {
-    description = `Same EQ Key - process emotions similarly, deep empathy`;
+    description = `Same EQ Key (${venusA.eq?.key}) - aligned emotional processing`;
   } else {
-    description = `Different Venus patterns - opportunity to learn new ways of relating`;
+    description = 'Different Venus sequence keys - complementary relational patterns';
   }
 
   return {
@@ -306,11 +295,9 @@ function analyzePearlAlignment(profileA, profileB) {
     return { vocationalSynergy: 0.5, prosperityConnection: 0.5, description: 'Incomplete data' };
   }
 
-  // Vocation comparison
   const vocationMatch = pearlA.vocation?.key === pearlB.vocation?.key;
   const vocationPartner = PROGRAMMING_PARTNERS[pearlA.vocation?.key] === pearlB.vocation?.key;
 
-  // Pearl comparison
   const pearlMatch = pearlA.pearl?.key === pearlB.pearl?.key;
   const pearlPartner = PROGRAMMING_PARTNERS[pearlA.pearl?.key] === pearlB.pearl?.key;
 
@@ -331,11 +318,11 @@ function analyzePearlAlignment(profileA, profileB) {
 
   let description = '';
   if (vocationMatch && pearlMatch) {
-    description = 'Strong work and prosperity alignment - natural business/creative partners';
+    description = 'Matching Vocation and Pearl keys - strong shared vocational focus';
   } else if (vocationPartner || pearlPartner) {
-    description = 'Complementary vocational energies - catalyze each other\'s prosperity';
+    description = 'Programming partner alignment in Vocation or Pearl sphere';
   } else {
-    description = 'Different prosperity paths - can support each other\'s unique gifts';
+    description = 'Distinct Pearl sequence keys - varied vocational perspectives';
   }
 
   return {
@@ -348,18 +335,22 @@ function analyzePearlAlignment(profileA, profileB) {
 /**
  * Generate summary text
  */
-function generateSummary(sharedKeys, complementaryPairs, activationAlignment, venusAlignment) {
+function generateSummary(sharedKeys, complementaryPairs, sharedCodonRings, activationAlignment, venusAlignment) {
   const parts = [];
 
   if (sharedKeys.length > 0) {
-    parts.push(`${sharedKeys.length} shared Gene Key${sharedKeys.length > 1 ? 's' : ''} create deep recognition.`);
+    parts.push(`${sharedKeys.length} shared Gene Key${sharedKeys.length > 1 ? 's' : ''}.`);
   }
 
   if (complementaryPairs.length > 0) {
-    parts.push(`${complementaryPairs.length} programming partner pair${complementaryPairs.length > 1 ? 's' : ''} catalyze growth.`);
+    parts.push(`${complementaryPairs.length} programming partner pair${complementaryPairs.length > 1 ? 's' : ''}.`);
   }
 
-  parts.push(activationAlignment.description);
+  if (sharedCodonRings.length > 0) {
+    parts.push(`${sharedCodonRings.length} shared amino-acid codon ring${sharedCodonRings.length > 1 ? 's' : ''}.`);
+  }
+
+  parts.push(activationAlignment.description + '.');
 
   if (venusAlignment.attractionDynamic !== 'Standard') {
     parts.push(`Venus alignment: ${venusAlignment.attractionDynamic}.`);
@@ -372,35 +363,44 @@ function generateSummary(sharedKeys, complementaryPairs, activationAlignment, ve
  * Main comparison function
  * @param {Object} profileA - First person's Gene Keys profile
  * @param {Object} profileB - Second person's Gene Keys profile
+ * @param {Object} [options={}]
+ * @param {boolean} [options.labels] - Include Rudd spectrum/ring labels (defaults to input profile label mode)
  * @returns {Object} Compatibility analysis
  */
-export function compareGeneKeys(profileA, profileB) {
-  // Find shared Gene Keys
-  const sharedKeys = findSharedKeys(profileA, profileB);
+export function compareGeneKeys(profileA, profileB, options = {}) {
+  const labels = options?.labels !== undefined
+    ? Boolean(options.labels)
+    : Boolean(profileA?.meta?.labels ?? profileA?.activationSequence?.lifeWork?.shadow);
 
-  // Find complementary programming partner pairs
-  const complementaryPairs = findComplementaryPairs(profileA, profileB);
+  const sharedKeys = findSharedKeys(profileA, profileB, labels);
+  const complementaryPairs = findComplementaryPairs(profileA, profileB, labels);
+  const sharedCodonRings = findSharedCodonRings(profileA, profileB, labels);
 
-  // Analyze sequence alignments
   const activationAlignment = analyzeActivationAlignment(profileA, profileB);
   const venusAlignment = analyzeVenusAlignment(profileA, profileB);
   const pearlAlignment = analyzePearlAlignment(profileA, profileB);
 
-  // Summary
-  const summary = generateSummary(sharedKeys, complementaryPairs, activationAlignment, venusAlignment);
+  const summary = generateSummary(
+    sharedKeys,
+    complementaryPairs,
+    sharedCodonRings,
+    activationAlignment,
+    venusAlignment
+  );
 
   return {
     sharedKeys,
     complementaryPairs,
+    sharedCodonRings,
     activationAlignment,
     venusAlignment,
     pearlAlignment,
     summary,
-
-    // Quick stats
+    meta: { labels },
     stats: {
       sharedKeysCount: sharedKeys.length,
       complementaryPairsCount: complementaryPairs.length,
+      sharedCodonRingsCount: sharedCodonRings.length,
       hasLifeWorkConnection: activationAlignment.lifeWorkHarmony >= 0.8,
       hasVenusConnection: venusAlignment.emotionalResonance >= 0.75,
       hasPearlConnection: pearlAlignment.vocationalSynergy >= 0.75

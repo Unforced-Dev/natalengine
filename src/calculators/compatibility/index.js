@@ -10,8 +10,9 @@
 import { compareAstrology } from './astrology.js';
 import { compareHumanDesign } from './humandesign.js';
 import { compareGeneKeys } from './genekeys.js';
+import { compareVedic } from './vedic.js';
 
-export { compareAstrology, compareHumanDesign, compareGeneKeys };
+export { compareAstrology, compareHumanDesign, compareGeneKeys, compareVedic };
 
 /**
  * Combined comparison across all three systems
@@ -40,6 +41,10 @@ export function compareCharts(personA, personB, systems = ['astrology', 'humande
     result.comparisons.geneKeys = compareGeneKeys(personA.geneKeys, personB.geneKeys);
   }
 
+  if (systems.includes('vedic') && personA.vedic && personB.vedic) {
+    result.comparisons.vedic = compareVedic(personA.vedic, personB.vedic);
+  }
+
   // Generate combined summary
   const summaries = [];
   if (result.comparisons.astrology) {
@@ -51,6 +56,9 @@ export function compareCharts(personA, personB, systems = ['astrology', 'humande
   if (result.comparisons.geneKeys) {
     summaries.push(`Gene Keys: ${result.comparisons.geneKeys.summary}`);
   }
+  if (result.comparisons.vedic) {
+    summaries.push(`Vedic: ${result.comparisons.vedic.summary}`);
+  }
 
   result.summary = summaries.join('\n\n');
 
@@ -61,5 +69,6 @@ export default {
   compareAstrology,
   compareHumanDesign,
   compareGeneKeys,
+  compareVedic,
   compareCharts
 };

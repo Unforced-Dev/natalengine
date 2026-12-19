@@ -112,9 +112,9 @@ describe('Human Design Edge Cases', () => {
     assert.ok(gk.pearlSequence.pearl, 'Should have Pearl');
   });
 
-  test('all Gene Key spheres have shadow/gift/siddhi', () => {
+  test('all Gene Key spheres have shadow/gift/siddhi when labels: true', () => {
     const hd = calculateHumanDesign('1985-03-15', 14, 0);
-    const gk = calculateGeneKeys(hd);
+    const gk = calculateGeneKeys(hd, { labels: true });
 
     const allSpheres = [
       gk.activationSequence.lifeWork,
@@ -178,5 +178,34 @@ describe('Astrology Return Structure', () => {
     const result = calculateAstrology('2000-06-15', 12, 0);
     assert.ok(!result.midheaven, 'Should not have midheaven without location');
     assert.ok(!result.hasLocation, 'hasLocation should be false');
+  });
+});
+
+describe('Strict UTC Offset Validation [-12, +14]', () => {
+  test('accepts boundary offsets -12 and +14', () => {
+    assert.ok(calculateAstrology('2000-06-15', 12, -12).sun.sign.name);
+    assert.ok(calculateAstrology('2000-06-15', 12, 14).sun.sign.name);
+    assert.ok(calculateHumanDesign('2000-06-15', 12, -12).type.name);
+    assert.ok(calculateHumanDesign('2000-06-15', 12, 14).type.name);
+  });
+
+  test('rejects UTC offsets outside [-12, +14] with RangeError', () => {
+    for (const badTz of [-12.5, -13, -15, 14.5, 15, 24, NaN, Infinity, 'UTC']) {
+      assert.throws(
+        () => calculateAstrology('2000-06-15', 12, badTz),
+        RangeError,
+        `calculateAstrology should reject timezone ${badTz}`
+      );
+      assert.throws(
+        () => calculateHumanDesign('2000-06-15', 12, badTz),
+        RangeError,
+        `calculateHumanDesign should reject timezone ${badTz}`
+      );
+      assert.throws(
+        () => calculateBirthPositions(2000, 6, 15, 12, badTz),
+        RangeError,
+        `calculateBirthPositions should reject timezone ${badTz}`
+      );
+    }
   });
 });

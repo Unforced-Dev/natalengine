@@ -1,6 +1,6 @@
 {
   "name": "natalengine",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Birth chart calculator for Western Astrology, Vedic (Jyotish), Human Design, and Gene Keys. Clean data output for apps and AI integrations.",
   "type": "module",
   "main": "src/index.js",
@@ -9,6 +9,8 @@
     "./mcp": "./src/mcp/index.js",
     "./astrology": "./src/calculators/astrology.js",
     "./astrology-transits": "./src/calculators/astrology-transits.js",
+    "./ayanamsa": "./src/calculators/ayanamsa.js",
+    "./timing": "./src/calculators/timing.js",
     "./vedic": "./src/calculators/vedic.js",
     "./astrocartography": "./src/calculators/astrocartography.js",
     "./profile": "./src/calculators/profile.js",
@@ -20,13 +22,15 @@
     "./gate-lines": "./src/data/gate-lines.js",
     "./channel-descriptions": "./src/data/channel-descriptions.js",
     "./hexagram-descriptions": "./src/data/hexagram-descriptions.js",
-    "./gene-key-descriptions": "./src/data/gene-key-descriptions.js"
+    "./gene-key-descriptions": "./src/data/gene-key-descriptions.js",
+    "./gene-key-labels": "./src/data/gene-key-labels.js"
   },
   "bin": {
     "natalengine-mcp": "src/mcp/index.js"
   },
   "files": [
     "src",
+    "NOTICE",
     "!src/main.js",
     "!src/styles.css",
     "!src/components"

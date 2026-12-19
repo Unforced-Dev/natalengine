@@ -10,7 +10,8 @@
  */
 
 import { calculateBirthPositions } from './astronomy.js';
-import { GATES, CHANNELS, CENTERS, longitudeToGate, longitudeToLine } from './humandesign.js';
+import { GATES, CHANNELS, CENTERS, longitudeToGate, longitudeToLine, getCodonRing } from './humandesign.js';
+import { resolveFrame, toFrame, transitFrameOptions } from './ayanamsa.js';
 
 /**
  * Calculate current transit gate activations
@@ -18,7 +19,7 @@ import { GATES, CHANNELS, CENTERS, longitudeToGate, longitudeToLine } from './hu
  * @param {number} timezone - UTC offset (default: 0)
  * @returns {Object} Transit gate activations
  */
-export function calculateTransitGates(transitDate, timezone = 0) {
+export function calculateTransitGates(transitDate, timezone = 0, options = {}) {
   let year, month, day, hour;
 
   if (!transitDate) {
@@ -28,70 +29,62 @@ export function calculateTransitGates(transitDate, timezone = 0) {
     day = now.getUTCDate();
     hour = now.getUTCHours() + now.getUTCMinutes() / 60;
   } else if (transitDate instanceof Date) {
-    year = transitDate.getFullYear();
-    month = transitDate.getMonth() + 1;
-    day = transitDate.getDate();
-    hour = transitDate.getHours() + transitDate.getMinutes() / 60;
+    year = transitDate.getUTCFullYear();
+    month = transitDate.getUTCMonth() + 1;
+    day = transitDate.getUTCDate();
+    hour = transitDate.getUTCHours() + transitDate.getUTCMinutes() / 60;
   } else {
     const [y, m, d] = transitDate.split('-').map(Number);
     year = y; month = m; day = d; hour = 12;
   }
 
-  const positions = calculateBirthPositions(year, month, day, hour, timezone);
+  // A Date (or "now") is an absolute instant read in UTC above; only date strings use `timezone`.
+  const tz = transitDate && !(transitDate instanceof Date) ? timezone : 0;
+  const positions = calculateBirthPositions(year, month, day, hour, tz);
+  const resolvedFrame = resolveFrame(options, positions.julianDay, { offsetAt: 'transit' });
+  const offsetDeg = resolvedFrame.offsetDeg;
+
+  const makeGate = (tropicalLon) => {
+    const longitude = toFrame(tropicalLon, offsetDeg);
+    const gate = longitudeToGate(longitude);
+    const line = longitudeToLine(longitude);
+    return {
+      gate,
+      line,
+      keyLine: `${gate}.${line}`,
+      longitude,
+      tropicalLongitude: tropicalLon,
+      gateName: GATES[gate]?.name || `Gate ${gate}`,
+      center: GATES[gate]?.center,
+      codonRing: getCodonRing(gate, { labels: false })
+    };
+  };
 
   const transitGates = {};
   const planets = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
 
   for (const planet of planets) {
     if (positions[planet]) {
-      const longitude = positions[planet].longitude;
-      const gate = longitudeToGate(longitude);
-      const line = longitudeToLine(longitude);
-      transitGates[planet] = {
-        gate,
-        line,
-        longitude,
-        gateName: GATES[gate]?.name || `Gate ${gate}`,
-        center: GATES[gate]?.center
-      };
+      transitGates[planet] = makeGate(positions[planet].longitude);
     }
   }
 
   // Add Earth (opposite Sun)
   if (positions.sun) {
-    const earthLong = (positions.sun.longitude + 180) % 360;
-    transitGates.earth = {
-      gate: longitudeToGate(earthLong),
-      line: longitudeToLine(earthLong),
-      longitude: earthLong,
-      gateName: GATES[longitudeToGate(earthLong)]?.name,
-      center: GATES[longitudeToGate(earthLong)]?.center
-    };
+    transitGates.earth = makeGate((positions.sun.longitude + 180) % 360);
   }
 
   // Add Nodes
   if (positions.northNode) {
-    transitGates.northNode = {
-      gate: longitudeToGate(positions.northNode.longitude),
-      line: longitudeToLine(positions.northNode.longitude),
-      longitude: positions.northNode.longitude,
-      gateName: GATES[longitudeToGate(positions.northNode.longitude)]?.name,
-      center: GATES[longitudeToGate(positions.northNode.longitude)]?.center
-    };
-    const southLong = (positions.northNode.longitude + 180) % 360;
-    transitGates.southNode = {
-      gate: longitudeToGate(southLong),
-      line: longitudeToLine(southLong),
-      longitude: southLong,
-      gateName: GATES[longitudeToGate(southLong)]?.name,
-      center: GATES[longitudeToGate(southLong)]?.center
-    };
+    transitGates.northNode = makeGate(positions.northNode.longitude);
+    transitGates.southNode = makeGate((positions.northNode.longitude + 180) % 360);
   }
 
   const activeGates = new Set(Object.values(transitGates).map(t => t.gate));
 
   return {
     date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    meta: { frame: resolvedFrame.meta },
     gates: transitGates,
     activeGates: Array.from(activeGates),
     activeGateCount: activeGates.size
@@ -103,10 +96,12 @@ export function calculateTransitGates(transitDate, timezone = 0) {
  * @param {Object} natalChart - Human Design chart from calculateHumanDesign()
  * @param {Date|string} transitDate - Date to calculate transits for
  * @param {number} timezone - UTC offset
+ * @param {Object} [options={}] - Optional frame/ayanamsa (defaults to natalChart.meta.frame)
  * @returns {Object} Transit overlay analysis
  */
-export function calculateHDTransits(natalChart, transitDate, timezone = 0) {
-  const transits = calculateTransitGates(transitDate, timezone);
+export function calculateHDTransits(natalChart, transitDate, timezone = 0, options = {}) {
+  const effectiveFrameOpt = transitFrameOptions(natalChart?.meta?.frame, options);
+  const transits = calculateTransitGates(transitDate, timezone, effectiveFrameOpt);
   const natalGates = new Set(natalChart.gates?.all || []);
   const natalChannels = new Set((natalChart.channels || []).map(c => c.name));
   const natalDefinedCenters = new Set(natalChart.centers?.definedNames || []);
@@ -186,6 +181,7 @@ export function calculateHDTransits(natalChart, transitDate, timezone = 0) {
 
   return {
     transitDate: transits.date,
+    meta: transits.meta,
     transitGates: transits.gates,
     channelCompletions,
     temporarilyDefinedCenters,

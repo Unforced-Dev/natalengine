@@ -3,13 +3,9 @@
  * StarChart MCP Server
  *
  * Provides birth chart calculation tools for AI assistants via Model Context Protocol.
- *
- * Tools:
- * - calculate_starchart: Complete cosmic profile (all 3 systems)
- * - calculate_astrology: Western natal chart
- * - calculate_human_design: Human Design chart
- * - calculate_gene_keys: Gene Keys profile
- * - get_planetary_positions: Raw astronomical data
+ * Stays in sync with `src/mcp/index.js` on frame/ayanamsa, timing cycles,
+ * cross-system bond comparison, detail levels, and strict `labels: false` default
+ * on Gene Keys outputs.
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -22,15 +18,26 @@ import {
 // Import calculators from parent directory
 import calculateAstrology from '../../src/calculators/astrology.js';
 import calculateAstrologyTransits from '../../src/calculators/astrology-transits.js';
+import calculateTimingWindows from '../../src/calculators/timing.js';
 import calculateHumanDesign, { calculateGeneKeys } from '../../src/calculators/humandesign.js';
 import calculateFullProfile from '../../src/calculators/profile.js';
 import { calculateBirthPositions } from '../../src/calculators/astronomy.js';
+import { validateUtcOffset } from '../../src/calculators/utils.js';
+import {
+  FRAME_SCHEMA_PROPERTIES,
+  DETAIL_SCHEMA_PROPERTY,
+  validateDetailArg,
+  extractFrameOptions,
+  formatFullProfileDetail,
+  formatTimingWindowsDetail,
+  buildBondComparison
+} from '../../src/mcp/formatters.js';
 
 // Tool definitions
 const TOOLS = [
   {
     name: "calculate_starchart",
-    description: "Calculate a complete cosmic profile including Western Astrology, Human Design, and Gene Keys. Returns comprehensive birth chart data from all three wisdom systems.",
+    description: "Calculate a complete cosmic profile including Astrology (Tropical or Sidereal frame), Human Design, and Gene Keys (structural keys/lines/pathways by default; labels opt-in).",
     inputSchema: {
       type: "object",
       properties: {
@@ -52,12 +59,17 @@ const TOOLS = [
         },
         timezone: {
           type: "number",
-          description: "UTC timezone offset in hours (e.g., -5 for EST, -8 for PST). If not provided, estimated from longitude."
+          description: "UTC timezone offset in hours (-12 to +14). If not provided, estimated from longitude."
         },
         house_system: {
           type: "string",
           enum: ["whole-sign", "placidus"],
           description: "House system when location is provided: 'whole-sign' (default) or 'placidus'."
+        },
+        ...FRAME_SCHEMA_PROPERTIES,
+        labels: {
+          type: "boolean",
+          description: "Opt into Gene Keys descriptive terminology (Shadow/Gift/Siddhi & Codon Ring names). Defaults to false."
         }
       },
       required: ["birth_date"]
@@ -65,7 +77,7 @@ const TOOLS = [
   },
   {
     name: "calculate_astrology",
-    description: "Calculate Western natal astrology chart including Sun, Moon, Rising signs, Whole Sign or Placidus houses, all planetary positions with house placements, aspects, elements, and modalities.",
+    description: "Calculate natal astrology chart (Tropical or Sidereal frame) including Sun, Moon, Rising signs, Whole Sign or Placidus houses, all planetary positions with house placements, aspects, elements, and modalities.",
     inputSchema: {
       type: "object",
       properties: {
@@ -87,13 +99,14 @@ const TOOLS = [
         },
         timezone: {
           type: "number",
-          description: "UTC timezone offset in hours"
+          description: "UTC timezone offset in hours (-12 to +14)"
         },
         house_system: {
           type: "string",
           enum: ["whole-sign", "placidus"],
           description: "House system when location is provided: 'whole-sign' (default) or 'placidus'."
-        }
+        },
+        ...FRAME_SCHEMA_PROPERTIES
       },
       required: ["birth_date"]
     }
@@ -108,7 +121,7 @@ const TOOLS = [
         birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
         latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
         longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
-        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        timezone: { type: "number", description: "UTC timezone offset in hours (-12 to +14)" },
         house_system: {
           type: "string",
           enum: ["whole-sign", "placidus"],
@@ -123,7 +136,7 @@ const TOOLS = [
   },
   {
     name: "calculate_full_profile",
-    description: "Calculate a woven multi-system profile across Human Design, Gene Keys, Western Tropical Astrology (with Whole Sign or Placidus houses), Sidereal/Vedic Astrology, and Astrocartography.",
+    description: "Calculate a woven multi-system profile across Human Design, Gene Keys (labels: false default), Astrology (Tropical or Sidereal frame, Whole Sign or Placidus houses), Sidereal/Vedic Astrology, and Astrocartography. Supports detail: 'compact' | 'standard' | 'full'.",
     inputSchema: {
       type: "object",
       properties: {
@@ -131,7 +144,7 @@ const TOOLS = [
         birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
         latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
         longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
-        timezone: { type: "number", description: "UTC timezone offset in hours" },
+        timezone: { type: "number", description: "UTC timezone offset in hours (-12 to +14)" },
         house_system: {
           type: "string",
           enum: ["whole-sign", "placidus"],
@@ -144,14 +157,90 @@ const TOOLS = [
             enum: ["human_design", "gene_keys", "tropical", "sidereal", "astrocartography"]
           },
           description: "Systems to include. Defaults to all five."
-        }
+        },
+        ...FRAME_SCHEMA_PROPERTIES,
+        gene_keys_labels: {
+          type: "boolean",
+          description: "Opt into Gene Keys descriptive terminology (Shadow/Gift/Siddhi & Codon Ring names). Defaults to false."
+        },
+        detail: DETAIL_SCHEMA_PROPERTY
       },
       required: ["birth_date"]
     }
   },
   {
+    name: "get_timing_windows",
+    description: "Calculate multi-day/multi-month Timing Cycles: refined transit arcs (entry, exact peak(s) including retrograde passes, exit, orb), active Vimshottari Dasha (Maha/Antar/Pratyantar + transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        birth_date: { type: "string", description: "Birth date in YYYY-MM-DD format" },
+        birth_time: { type: "string", description: "Birth time in HH:MM format, 24-hour. Defaults to '12:00'." },
+        latitude: { type: "number", description: "Birth location latitude in decimal degrees" },
+        longitude: { type: "number", description: "Birth location longitude in decimal degrees" },
+        timezone: { type: "number", description: "UTC timezone offset in hours (-12 to +14)" },
+        target_date: { type: "string", description: "Target date (YYYY-MM-DD or ISO-8601). Defaults to today." },
+        window_days_before: { type: "number", description: "Days before target_date to scan (default: 45)" },
+        window_days_after: { type: "number", description: "Days after target_date to scan (default: 90)" },
+        orb: { type: "number", description: "Transit aspect orb in degrees (default: 2.0)" },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"],
+          description: "Natal house system for transit houses: 'whole-sign' (default) or 'placidus'."
+        },
+        ...FRAME_SCHEMA_PROPERTIES,
+        detail: DETAIL_SCHEMA_PROPERTY
+      },
+      required: ["birth_date"]
+    }
+  },
+  {
+    name: "compare_bonds",
+    description: "Cross-system relationship bond comparison uniting Human Design (composite type, electromagnetic channels & bridges), Gene Keys (shared keys, wheel-derived programming partners & amino-acid codon rings; labels: false by default), Astrology synastry, and Vedic Ashtakoota (36-point Gun Milan). Supports detail: 'compact' | 'standard' | 'full'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person_a: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            birth_date: { type: "string", description: "YYYY-MM-DD" },
+            birth_time: { type: "string", description: "HH:MM (24-hour)" },
+            latitude: { type: "number" },
+            longitude: { type: "number" },
+            timezone: { type: "number" }
+          },
+          required: ["birth_date"]
+        },
+        person_b: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            birth_date: { type: "string", description: "YYYY-MM-DD" },
+            birth_time: { type: "string", description: "HH:MM (24-hour)" },
+            latitude: { type: "number" },
+            longitude: { type: "number" },
+            timezone: { type: "number" }
+          },
+          required: ["birth_date"]
+        },
+        house_system: {
+          type: "string",
+          enum: ["whole-sign", "placidus"]
+        },
+        ...FRAME_SCHEMA_PROPERTIES,
+        labels: {
+          type: "boolean",
+          description: "Opt into Gene Keys descriptive labels. Defaults to false."
+        },
+        detail: DETAIL_SCHEMA_PROPERTY
+      },
+      required: ["person_a", "person_b"]
+    }
+  },
+  {
     name: "calculate_human_design",
-    description: "Calculate Human Design chart including Type, Strategy, Authority, Profile, defined/undefined Centers, Gates, Channels, and Incarnation Cross.",
+    description: "Calculate Human Design chart (Tropical or Sidereal frame) including Type, Strategy, Authority, Profile, defined/undefined Centers, Gates (with amino-acid Codon Rings), Channels, Variable, and Incarnation Cross.",
     inputSchema: {
       type: "object",
       properties: {
@@ -165,15 +254,16 @@ const TOOLS = [
         },
         timezone: {
           type: "number",
-          description: "UTC timezone offset in hours"
-        }
+          description: "UTC timezone offset in hours (-12 to +14)"
+        },
+        ...FRAME_SCHEMA_PROPERTIES
       },
       required: ["birth_date"]
     }
   },
   {
     name: "calculate_gene_keys",
-    description: "Calculate Gene Keys profile including the Activation Sequence (Life's Work, Evolution, Radiance, Purpose), Venus Sequence (Attraction, IQ, EQ, SQ), and Pearl Sequence (Vocation, Culture, Pearl). Returns shadow, gift, and siddhi for each key.",
+    description: "Calculate Gene Keys structural profile across the three sequences (credited to Gene Keys® by Richard Rudd). Returns key numbers, lines, wheel-opposite programming partners, biochemical amino-acid codon rings, all 11 pathways, 3 Pearl spokes, and genekeys.com links. Optional spectrum/ring labels require labels: true (defaults to false).",
     inputSchema: {
       type: "object",
       properties: {
@@ -187,7 +277,12 @@ const TOOLS = [
         },
         timezone: {
           type: "number",
-          description: "UTC timezone offset in hours"
+          description: "UTC timezone offset in hours (-12 to +14)"
+        },
+        ...FRAME_SCHEMA_PROPERTIES,
+        labels: {
+          type: "boolean",
+          description: "Opt into Shadow/Gift/Siddhi keywords and Codon Ring names. Defaults to false."
         }
       },
       required: ["birth_date"]
@@ -217,7 +312,7 @@ const TOOLS = [
         },
         timezone: {
           type: "number",
-          description: "UTC timezone offset in hours"
+          description: "UTC timezone offset in hours (-12 to +14)"
         }
       },
       required: ["birth_date"]
@@ -247,7 +342,9 @@ function estimateTimezone(longitude) {
 // Tool handlers
 async function handleCalculateStarchart(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
+  const frameOpts = extractFrameOptions(args);
+  const gkLabels = Boolean(args.labels ?? args.gene_keys_labels);
 
   const astrology = calculateAstrology(
     args.birth_date,
@@ -255,11 +352,11 @@ async function handleCalculateStarchart(args) {
     timezone,
     args.latitude,
     args.longitude,
-    { houseSystem: args.house_system || 'whole-sign' }
+    { houseSystem: args.house_system || 'whole-sign', ...frameOpts }
   );
 
-  const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone);
-  const geneKeys = calculateGeneKeys(humanDesign);
+  const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone, frameOpts);
+  const geneKeys = calculateGeneKeys(humanDesign, { labels: gkLabels });
 
   return {
     birth_info: {
@@ -268,6 +365,10 @@ async function handleCalculateStarchart(args) {
       latitude: args.latitude,
       longitude: args.longitude,
       timezone
+    },
+    meta: {
+      frame: astrology.meta.frame,
+      geneKeysLabels: gkLabels
     },
     astrology: {
       sun: astrology.sun,
@@ -278,7 +379,8 @@ async function handleCalculateStarchart(args) {
       midheaven: astrology.midheaven,
       houses: astrology.houses,
       balance: astrology.balance,
-      bigThree: astrology.bigThree
+      bigThree: astrology.bigThree,
+      meta: astrology.meta
     },
     human_design: {
       type: humanDesign.type,
@@ -288,20 +390,26 @@ async function handleCalculateStarchart(args) {
       incarnation_cross: humanDesign.incarnationCross,
       centers: humanDesign.centers,
       channels: humanDesign.channels,
-      gates: humanDesign.gates
+      gates: humanDesign.gates,
+      meta: humanDesign.meta
     },
     gene_keys: {
       activation_sequence: geneKeys.activationSequence,
       venus_sequence: geneKeys.venusSequence,
       pearl_sequence: geneKeys.pearlSequence,
-      prime_gifts: geneKeys.primeGifts
+      pathways: geneKeys.pathways,
+      spokes: geneKeys.spokes,
+      aliases: geneKeys.aliases,
+      meta: geneKeys.meta,
+      ...(gkLabels ? { prime_gifts: geneKeys.primeGifts, labels_credit: geneKeys.labelsCredit } : {})
     }
   };
 }
 
 async function handleCalculateAstrology(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
+  const frameOpts = extractFrameOptions(args);
 
   return calculateAstrology(
     args.birth_date,
@@ -309,13 +417,13 @@ async function handleCalculateAstrology(args) {
     timezone,
     args.latitude,
     args.longitude,
-    { houseSystem: args.house_system || 'whole-sign' }
+    { houseSystem: args.house_system || 'whole-sign', ...frameOpts }
   );
 }
 
 async function handleCalculateAstrologyTransits(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
 
   const natal = calculateAstrology(
     args.birth_date,
@@ -336,7 +444,10 @@ async function handleCalculateAstrologyTransits(args) {
 
 async function handleCalculateFullProfile(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
+  const frameOpts = extractFrameOptions(args);
+  const detail = validateDetailArg(args.detail);
+  const gkLabels = Boolean(args.gene_keys_labels ?? args.labels);
 
   const profile = calculateFullProfile(
     args.birth_date,
@@ -346,55 +457,84 @@ async function handleCalculateFullProfile(args) {
     args.longitude ?? null,
     {
       systems: args.systems,
-      houseSystem: args.house_system || 'whole-sign'
+      houseSystem: args.house_system || 'whole-sign',
+      geneKeysLabels: gkLabels,
+      ...frameOpts
     }
   );
 
-  if (profile.astrocartography) {
-    profile.astrocartography = {
-      birthInfo: profile.astrocartography.birthInfo,
-      lineCount: profile.astrocartography.lineCount,
-      referenceFrame: profile.astrocartography.referenceFrame,
-      lines: profile.astrocartography.lines.map(line => ({
-        planet: line.planetName,
-        symbol: line.planetSymbol,
-        angle: line.angle,
-        type: line.type,
-        longitude: line.longitude,
-        interpretation: line.interpretation,
-        pointCount: line.points?.length || 0
-      })),
-      parans: profile.astrocartography.parans.map(p => ({
-        crossing: `${p.planet1Name} ${p.angle1} × ${p.planet2Name} ${p.angle2}`,
-        location: { lat: Math.round(p.lat * 10) / 10, lon: Math.round(p.lon * 10) / 10 },
-        interpretation: p.interpretation
-      })),
-      note: profile.astrocartography.note
-    };
-  }
+  return formatFullProfileDetail(profile, detail);
+}
 
-  return profile;
+async function handleGetTimingWindows(args) {
+  const birthHour = parseTime(args.birth_time);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
+  const frameOpts = extractFrameOptions(args);
+  const detail = validateDetailArg(args.detail);
+
+  const timing = calculateTimingWindows(
+    args.birth_date,
+    birthHour,
+    timezone,
+    args.latitude ?? null,
+    args.longitude ?? null,
+    {
+      targetDate: args.target_date ?? new Date(),
+      windowDaysBefore: args.window_days_before ?? 45,
+      windowDaysAfter: args.window_days_after ?? 90,
+      orb: args.orb ?? 2.0,
+      houseSystem: args.house_system || 'whole-sign',
+      ...frameOpts
+    }
+  );
+
+  return formatTimingWindowsDetail(timing, detail);
+}
+
+async function handleCompareBonds(args) {
+  const frameOpts = extractFrameOptions(args);
+  const detail = validateDetailArg(args.detail);
+  const gkLabels = Boolean(args.labels);
+
+  const toPerson = (p) => ({
+    name: p.name,
+    birthDate: p.birth_date,
+    birthHour: parseTime(p.birth_time),
+    timezone: validateUtcOffset(p.timezone ?? estimateTimezone(p.longitude)),
+    latitude: p.latitude ?? null,
+    longitude: p.longitude ?? null
+  });
+
+  return buildBondComparison(toPerson(args.person_a), toPerson(args.person_b), {
+    frameOptions: frameOpts,
+    houseSystem: args.house_system || 'whole-sign',
+    labels: gkLabels,
+    detail
+  });
 }
 
 async function handleCalculateHumanDesign(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? 0;
+  const timezone = validateUtcOffset(args.timezone ?? 0);
+  const frameOpts = extractFrameOptions(args);
 
-  return calculateHumanDesign(args.birth_date, birthHour, timezone);
+  return calculateHumanDesign(args.birth_date, birthHour, timezone, frameOpts);
 }
 
 async function handleCalculateGeneKeys(args) {
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? 0;
+  const timezone = validateUtcOffset(args.timezone ?? 0);
+  const frameOpts = extractFrameOptions(args);
+  const gkLabels = Boolean(args.labels);
 
-  const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone);
-  return calculateGeneKeys(humanDesign);
+  const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone, frameOpts);
+  return calculateGeneKeys(humanDesign, { labels: gkLabels });
 }
 
 async function handleGetPlanetaryPositions(args) {
   const { year, month, day } = parseDate(args.birth_date);
   const birthHour = parseTime(args.birth_time);
-  const timezone = args.timezone ?? estimateTimezone(args.longitude);
+  const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
 
   return calculateBirthPositions(
     year,
@@ -411,7 +551,7 @@ async function handleGetPlanetaryPositions(args) {
 const server = new Server(
   {
     name: "starchart",
-    version: "1.7.0"
+    version: "1.8.0"
   },
   {
     capabilities: {
@@ -444,6 +584,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         break;
       case "calculate_full_profile":
         result = await handleCalculateFullProfile(args);
+        break;
+      case "get_timing_windows":
+        result = await handleGetTimingWindows(args);
+        break;
+      case "compare_bonds":
+        result = await handleCompareBonds(args);
         break;
       case "calculate_human_design":
         result = await handleCalculateHumanDesign(args);

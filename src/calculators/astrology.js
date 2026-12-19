@@ -8,7 +8,8 @@
 
 import { parseDateComponents, daysBetween } from './utils.js';
 import {
-  calculateBirthPositions,
+  calculatePositionsAtUtc,
+  localToUtcMs,
   calculateAscendant,
   calculateMidheaven,
   calculateLST,
@@ -16,9 +17,11 @@ import {
   getZodiacSign as getSign,
   formatDegree
 } from './astronomy.js';
+import { resolveFrame, toFrame } from './ayanamsa.js';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+const HOUR_MS = 3600000;
 // Placidus is undefined inside the polar circles, where parts of the ecliptic never rise or set
 const PLACIDUS_MAX_LAT = 66.5607;
 
@@ -26,6 +29,17 @@ function normalizeAngle(angle) {
   let a = ((angle % 360) + 360) % 360;
   if (a >= 360) a = 0;
   return a;
+}
+
+function signedDelta(lonAfter, lonBefore) {
+  let d = ((lonAfter - lonBefore) % 360 + 360) % 360;
+  if (d > 180) d -= 360;
+  return d;
+}
+
+function roundSpeed(degPerDay) {
+  const rounded = Math.round(degPerDay * 10000) / 10000;
+  return rounded === 0 ? 0 : rounded;
 }
 
 function formatAnglePoint(longitude) {
@@ -89,14 +103,16 @@ function solvePlacidusCusp(ramc, offsetDeg, factor, latRad, oblRad) {
  * @param {('whole-sign'|'placidus')} [system='whole-sign'] - House system
  * @returns {object} House system data with angles and 12 cusps
  */
-export function calculateHouses(jd, latitude, longitude, system = 'whole-sign') {
+export function calculateHouses(jd, latitude, longitude, system = 'whole-sign', offsetDeg = 0) {
   const requested = system || 'whole-sign';
   if (requested !== 'whole-sign' && requested !== 'placidus') {
     throw new RangeError(`Unsupported house system "${requested}". Use "whole-sign" or "placidus".`);
   }
 
-  const asc = normalizeAngle(calculateAscendant(jd, latitude, longitude));
-  const mc = normalizeAngle(calculateMidheaven(jd, longitude));
+  const ascTropical = normalizeAngle(calculateAscendant(jd, latitude, longitude));
+  const mcTropical = normalizeAngle(calculateMidheaven(jd, longitude));
+  const asc = toFrame(ascTropical, offsetDeg);
+  const mc = toFrame(mcTropical, offsetDeg);
   const dsc = normalizeAngle(asc + 180);
   const ic = normalizeAngle(mc + 180);
 
@@ -147,29 +163,29 @@ export function calculateHouses(jd, latitude, longitude, system = 'whole-sign') 
     return buildWholeSign('no-convergence');
   }
 
-  const cuspLongitudes = [
-    asc,
+  const cuspLongitudesTropical = [
+    ascTropical,
     c2,
     c3,
-    ic,
+    normalizeAngle(mcTropical + 180),
     normalizeAngle(c11 + 180),
     normalizeAngle(c12 + 180),
-    dsc,
+    normalizeAngle(ascTropical + 180),
     normalizeAngle(c2 + 180),
     normalizeAngle(c3 + 180),
-    mc,
+    mcTropical,
     c11,
     c12
   ];
 
   // Sanity guard: ensure all 12 cusps are finite numbers
-  if (cuspLongitudes.some(v => !Number.isFinite(v))) {
+  if (cuspLongitudesTropical.some(v => !Number.isFinite(v))) {
     return buildWholeSign('no-convergence');
   }
 
-  const cusps = cuspLongitudes.map((lon, i) => ({
+  const cusps = cuspLongitudesTropical.map((lon, i) => ({
     house: i + 1,
-    ...formatAnglePoint(lon)
+    ...formatAnglePoint(toFrame(lon, offsetDeg))
   }));
 
   return {
@@ -397,16 +413,38 @@ const PLANET_SYMBOLS = {
  * Returns the smallest angle (0-180)
  */
 function angularDifference(long1, long2) {
-  let diff = Math.abs(long1 - long2);
+  let diff = Math.abs(long1 - long2) % 360;
   if (diff > 180) diff = 360 - diff;
   return diff;
+}
+
+/**
+ * Determine whether an aspect is applying (orb shrinking) at the birth instant
+ * from both bodies' longitudes and signed daily speeds (d(orb)/dt < 0).
+ * Wrap-safe across 0°/360° and accurate even when a fast body passes exact
+ * within the next hour.
+ */
+function isAspectApplying(long1, speed1, long2, speed2, aspectAngle) {
+  const sep = signedDelta(long1, long2); // long1 - long2 in (-180, 180]
+  const dev = Math.abs(sep) - aspectAngle; // signed deviation from exact aspect
+  const relSpeed = speed1 - speed2;
+  if (dev === 0 || relSpeed === 0) return false;
+  return Math.sign(dev) * Math.sign(sep || 1) * relSpeed < 0;
 }
 
 /**
  * Check if two planets form an aspect
  * Returns aspect info or null
  */
-function findAspect(planet1Name, planet1Long, planet2Name, planet2Long, includeMinor = true) {
+function findAspect(
+  planet1Name,
+  planet1Long,
+  planet2Name,
+  planet2Long,
+  includeMinor = true,
+  planet1Speed = 0,
+  planet2Speed = 0
+) {
   const diff = angularDifference(planet1Long, planet2Long);
 
   for (const [aspectName, aspect] of Object.entries(ASPECTS)) {
@@ -414,9 +452,7 @@ function findAspect(planet1Name, planet1Long, planet2Name, planet2Long, includeM
 
     const orb = Math.abs(diff - aspect.angle);
     if (orb <= aspect.orb) {
-      // Calculate if aspect is applying or separating
-      // (simplified - would need planet speeds for accuracy)
-      const applying = planet1Long < planet2Long;
+      const applying = isAspectApplying(planet1Long, planet1Speed, planet2Long, planet2Speed, aspect.angle);
 
       return {
         planet1: planet1Name,
@@ -439,31 +475,33 @@ function findAspect(planet1Name, planet1Long, planet2Name, planet2Long, includeM
 /**
  * Calculate all aspects between planets
  */
-function calculateAspects(positions, includeMinor = true) {
+function calculateAspects(positions, speeds = {}, includeMinor = true) {
   const aspects = [];
 
-  // Build list of all points with their longitudes
+  // Build list of all points with their longitudes and signed speeds (°/day).
+  // Natal chart angles (ascendant, midheaven) are held fixed (speed = 0),
+  // matching standard natal astrology convention for planet-to-angle aspects.
   const points = [];
 
   // Add main planets
   const planetNames = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
   for (const name of planetNames) {
     if (positions[name]) {
-      points.push({ name, longitude: positions[name].longitude, symbol: PLANET_SYMBOLS[name] });
+      points.push({ name, longitude: positions[name].longitude, speed: speeds[name] ?? 0, symbol: PLANET_SYMBOLS[name] });
     }
   }
 
   // Add nodes
   if (positions.northNode) {
-    points.push({ name: 'northNode', longitude: positions.northNode.longitude, symbol: PLANET_SYMBOLS.northNode });
+    points.push({ name: 'northNode', longitude: positions.northNode.longitude, speed: speeds.northNode ?? 0, symbol: PLANET_SYMBOLS.northNode });
   }
 
-  // Add angles if available
+  // Add angles if available (fixed natal points, speed = 0)
   if (positions.ascendant) {
-    points.push({ name: 'ascendant', longitude: positions.ascendant.longitude, symbol: PLANET_SYMBOLS.ascendant });
+    points.push({ name: 'ascendant', longitude: positions.ascendant.longitude, speed: 0, symbol: PLANET_SYMBOLS.ascendant });
   }
   if (positions.midheaven) {
-    points.push({ name: 'midheaven', longitude: positions.midheaven.longitude, symbol: PLANET_SYMBOLS.midheaven });
+    points.push({ name: 'midheaven', longitude: positions.midheaven.longitude, speed: 0, symbol: PLANET_SYMBOLS.midheaven });
   }
 
   // Find all aspects between pairs
@@ -474,7 +512,9 @@ function calculateAspects(positions, includeMinor = true) {
         points[i].longitude,
         points[j].name,
         points[j].longitude,
-        includeMinor
+        includeMinor,
+        points[i].speed,
+        points[j].speed
       );
 
       if (aspect) {
@@ -634,12 +674,87 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
   const hasLocation = latitude != null && longitude != null;
   const houseSystem = options?.houseSystem || 'whole-sign';
 
-  // Planetary positions from astronomy-engine
-  const positions = calculateBirthPositions(year, month, day, birthHour, timezone, hasLocation ? latitude : null, hasLocation ? longitude : null);
+  // Planetary positions from astronomy-engine (tropical ecliptic of date)
+  const utMs = localToUtcMs(year, month, day, birthHour, timezone);
+  const rawPositions = calculatePositionsAtUtc(utMs, hasLocation ? latitude : null, hasLocation ? longitude : null);
 
-  // Compute houses when birth location is provided
+  // Evaluate centered ±1h ephemeris longitudes for wrap-safe signed daily speeds & retrograde status
+  const nodeOpts = { nodeType: rawPositions.nodeType };
+  const posPrev = calculatePositionsAtUtc(utMs - HOUR_MS, null, null, nodeOpts);
+  const posNext = calculatePositionsAtUtc(utMs + HOUR_MS, null, null, nodeOpts);
+
+  const rawSpeeds = {};
+  const motionOf = (body) => {
+    const prevLon = posPrev[body]?.longitude;
+    const nextLon = posNext[body]?.longitude;
+    const rawSpeed = (prevLon != null && nextLon != null)
+      ? signedDelta(nextLon, prevLon) * 12 // 2-hour centered window -> degrees/day
+      : 0;
+    rawSpeeds[body] = rawSpeed;
+    return {
+      speedDegPerDay: roundSpeed(rawSpeed),
+      retrograde: (body === 'sun' || body === 'moon') ? false : rawSpeed < 0
+    };
+  };
+
+  const northNodeMotion = motionOf('northNode');
+  rawSpeeds.southNode = rawSpeeds.northNode;
+
+  const motion = {
+    sun: motionOf('sun'),
+    moon: motionOf('moon'),
+    mercury: motionOf('mercury'),
+    venus: motionOf('venus'),
+    mars: motionOf('mars'),
+    jupiter: motionOf('jupiter'),
+    saturn: motionOf('saturn'),
+    uranus: motionOf('uranus'),
+    neptune: motionOf('neptune'),
+    pluto: motionOf('pluto'),
+    northNode: northNodeMotion,
+    southNode: { ...northNodeMotion }
+  };
+
+  // Resolve zodiac frame (tropical default, or sidereal with explicit ayanamsa)
+  const resolvedFrame = resolveFrame(options, rawPositions.julianDay);
+  const offsetDeg = resolvedFrame.offsetDeg;
+
+  const shiftPoint = (pt) => {
+    if (!pt) return pt;
+    const tropicalLongitude = pt.longitude;
+    const lon = toFrame(tropicalLongitude, offsetDeg);
+    return {
+      ...pt,
+      longitude: lon,
+      tropicalLongitude,
+      sign: getSign(lon),
+      degree: formatDegree(lon)
+    };
+  };
+
+  const positions = {
+    julianDay: rawPositions.julianDay,
+    nodeType: rawPositions.nodeType,
+    sun: shiftPoint(rawPositions.sun),
+    earth: shiftPoint(rawPositions.earth),
+    moon: shiftPoint(rawPositions.moon),
+    mercury: shiftPoint(rawPositions.mercury),
+    venus: shiftPoint(rawPositions.venus),
+    mars: shiftPoint(rawPositions.mars),
+    jupiter: shiftPoint(rawPositions.jupiter),
+    saturn: shiftPoint(rawPositions.saturn),
+    uranus: shiftPoint(rawPositions.uranus),
+    neptune: shiftPoint(rawPositions.neptune),
+    pluto: shiftPoint(rawPositions.pluto),
+    northNode: shiftPoint(rawPositions.northNode),
+    southNode: shiftPoint(rawPositions.southNode),
+    ...(rawPositions.ascendant ? { ascendant: shiftPoint(rawPositions.ascendant) } : {}),
+    ...(rawPositions.midheaven ? { midheaven: shiftPoint(rawPositions.midheaven) } : {})
+  };
+
+  // Compute houses when birth location is provided (shifted consistently into frame)
   const houses = hasLocation
-    ? calculateHouses(positions.julianDay, latitude, longitude, houseSystem)
+    ? calculateHouses(positions.julianDay, latitude, longitude, houseSystem, offsetDeg)
     : null;
   const houseOf = (lon) => (houses ? { house: getHouseForLongitude(lon, houses.cusps) } : {});
 
@@ -655,7 +770,9 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
     sign: moonZodiac,
     degree: positions.moon.degree,
     longitude: positions.moon.longitude,
+    tropicalLongitude: positions.moon.tropicalLongitude,
     ...houseOf(positions.moon.longitude),
+    ...motion.moon,
     note: 'Calculated with astronomy-engine (VSOP87)',
     warning: false
   };
@@ -668,6 +785,7 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: ascZodiac,
       degree: positions.ascendant.degree,
       longitude: positions.ascendant.longitude,
+      tropicalLongitude: positions.ascendant.tropicalLongitude,
       note: 'Calculated from sidereal time and birth location',
       accurate: true
     };
@@ -685,56 +803,72 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: getZodiacInfo(positions.mercury.sign),
       degree: positions.mercury.degree,
       longitude: positions.mercury.longitude,
+      tropicalLongitude: positions.mercury.tropicalLongitude,
       ...houseOf(positions.mercury.longitude),
+      ...motion.mercury,
       meaning: 'Communication, thinking, learning style'
     },
     venus: {
       sign: getZodiacInfo(positions.venus.sign),
       degree: positions.venus.degree,
       longitude: positions.venus.longitude,
+      tropicalLongitude: positions.venus.tropicalLongitude,
       ...houseOf(positions.venus.longitude),
+      ...motion.venus,
       meaning: 'Love, beauty, values, pleasure'
     },
     mars: {
       sign: getZodiacInfo(positions.mars.sign),
       degree: positions.mars.degree,
       longitude: positions.mars.longitude,
+      tropicalLongitude: positions.mars.tropicalLongitude,
       ...houseOf(positions.mars.longitude),
+      ...motion.mars,
       meaning: 'Action, drive, passion, energy'
     },
     jupiter: {
       sign: getZodiacInfo(positions.jupiter.sign),
       degree: positions.jupiter.degree,
       longitude: positions.jupiter.longitude,
+      tropicalLongitude: positions.jupiter.tropicalLongitude,
       ...houseOf(positions.jupiter.longitude),
+      ...motion.jupiter,
       meaning: 'Growth, expansion, luck, wisdom'
     },
     saturn: {
       sign: getZodiacInfo(positions.saturn.sign),
       degree: positions.saturn.degree,
       longitude: positions.saturn.longitude,
+      tropicalLongitude: positions.saturn.tropicalLongitude,
       ...houseOf(positions.saturn.longitude),
+      ...motion.saturn,
       meaning: 'Discipline, structure, lessons, limits'
     },
     uranus: {
       sign: getZodiacInfo(positions.uranus.sign),
       degree: positions.uranus.degree,
       longitude: positions.uranus.longitude,
+      tropicalLongitude: positions.uranus.tropicalLongitude,
       ...houseOf(positions.uranus.longitude),
+      ...motion.uranus,
       meaning: 'Innovation, rebellion, sudden change'
     },
     neptune: {
       sign: getZodiacInfo(positions.neptune.sign),
       degree: positions.neptune.degree,
       longitude: positions.neptune.longitude,
+      tropicalLongitude: positions.neptune.tropicalLongitude,
       ...houseOf(positions.neptune.longitude),
+      ...motion.neptune,
       meaning: 'Dreams, intuition, spirituality, illusion'
     },
     pluto: {
       sign: getZodiacInfo(positions.pluto.sign),
       degree: positions.pluto.degree,
       longitude: positions.pluto.longitude,
+      tropicalLongitude: positions.pluto.tropicalLongitude,
       ...houseOf(positions.pluto.longitude),
+      ...motion.pluto,
       meaning: 'Transformation, power, death/rebirth'
     }
   };
@@ -745,14 +879,18 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: getZodiacInfo(positions.northNode.sign),
       degree: positions.northNode.degree,
       longitude: positions.northNode.longitude,
+      tropicalLongitude: positions.northNode.tropicalLongitude,
       ...houseOf(positions.northNode.longitude),
+      ...motion.northNode,
       meaning: 'Soul purpose, destiny, growth direction'
     },
     south: {
       sign: getZodiacInfo(positions.southNode.sign),
       degree: positions.southNode.degree,
       longitude: positions.southNode.longitude,
+      tropicalLongitude: positions.southNode.tropicalLongitude,
       ...houseOf(positions.southNode.longitude),
+      ...motion.southNode,
       meaning: 'Past life gifts, comfort zone, release'
     }
   };
@@ -764,12 +902,13 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: getZodiacInfo(positions.midheaven.sign),
       degree: positions.midheaven.degree,
       longitude: positions.midheaven.longitude,
+      tropicalLongitude: positions.midheaven.tropicalLongitude,
       meaning: 'Career, public image, life direction'
     };
   }
 
-  // Calculate aspects
-  const aspects = calculateAspects(positions, true);
+  // Calculate aspects (using tropical longitudes and speeds so aspect angles/applying are strictly invariant across frames)
+  const aspects = calculateAspects(rawPositions, rawSpeeds, true);
   const majorAspects = aspects.filter(a => a.nature === 'major');
 
   return {
@@ -777,7 +916,9 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
       sign: sunSign,
       degree: positions.sun.degree,
       longitude: positions.sun.longitude,
+      tropicalLongitude: positions.sun.tropicalLongitude,
       ...houseOf(positions.sun.longitude),
+      ...motion.sun,
       meaning: 'Your core identity, ego, and life force'
     },
     moon: {
@@ -797,6 +938,15 @@ export function calculateAstrology(birthDate, birthHour = 12, timezone = 0, lati
     balance,
     bigThree: `${sunSign.symbol} ${sunSign.name} Sun, ${moonSign.sign.symbol} ${moonSign.sign.name} Moon, ${risingSign.sign.symbol} ${risingSign.sign.name} Rising`,
     summary: `You are a ${sunSign.name} with ${moonSign.sign.name} Moon and ${risingSign.sign.name} Rising`,
+    meta: {
+      birthDate,
+      birthHour,
+      timezone,
+      latitude: hasLocation ? latitude : null,
+      longitude: hasLocation ? longitude : null,
+      houseSystem: houses?.system ?? (hasLocation ? houseSystem : null),
+      frame: resolvedFrame.meta
+    },
     useEphemeris: true, // We're using accurate calculations now
     julianDay: positions.julianDay,
     hasLocation,

@@ -403,9 +403,9 @@ describe('Gene Keys Calculations', () => {
     assert.ok(gk.pearlSequence.pearl.key >= 1 && gk.pearlSequence.pearl.key <= 64);
   });
 
-  test('Each Gene Key has shadow, gift, and siddhi', () => {
+  test('Each Gene Key has shadow, gift, and siddhi when labels: true', () => {
     const hd = calculateHumanDesign('1990-06-15', 12, 0);
-    const gk = calculateGeneKeys(hd);
+    const gk = calculateGeneKeys(hd, { labels: true });
 
     const spheres = [
       gk.activationSequence.lifeWork,

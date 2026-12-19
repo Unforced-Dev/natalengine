@@ -9,7 +9,7 @@
  * placement when natal houses are present.
  */
 
-import { calculatePositionsAtUtc, localToUtcMs } from './astronomy.js';
+import { calculatePositionsAtUtc, localToUtcMs, getZodiacSign, formatDegree } from './astronomy.js';
 import { getHouseForLongitude } from './astrology.js';
 import {
   calculateLahiriAyanamsa,
@@ -18,6 +18,8 @@ import {
   getNakshatra,
   formatSiderealDegree
 } from './vedic.js';
+import { resolveFrame, toFrame, transitFrameOptions } from './ayanamsa.js';
+import { validateUtcOffset } from './utils.js';
 
 const HOUR_MS = 3600000;
 
@@ -83,6 +85,9 @@ function resolveTransitInstant(transitDate, timezone, transitHour) {
       }
       const off = m[7] === 'Z' ? 0
         : (m[7][0] === '-' ? -1 : 1) * (+m[7].slice(1, 3) + +m[7].slice(-2) / 60);
+      if (off < -12 || off > 14) {
+        throw new RangeError(`Invalid transitDate "${transitDate}": UTC offset must be between -12:00 and +14:00`);
+      }
       const h = +m[4] + +m[5] / 60 + (m[6] ? +m[6] / 3600 : 0);
       return { utMs: localToUtcMs(year, month, day, h, off), dateStr };
     }
@@ -151,18 +156,23 @@ export function calculateAstrologyTransits(
     includeSidereal = false,
     transitPlanets = TRANSIT_PLANETS,
     natalPoints: requestedNatalPoints = null,
-    orbs = null
+    orbs = null,
+    frame,
+    ayanamsa: ayanamsaOpt
   } = options || {};
 
-  const tz = timezone ?? 0;
-  if (typeof tz !== 'number' || !Number.isFinite(tz) || Math.abs(tz) > 14) {
-    throw new RangeError(`Invalid timezone ${JSON.stringify(timezone)}: use a UTC offset in hours between -14 and 14`);
-  }
+  const tz = validateUtcOffset(timezone, 'timezone');
   const { utMs, dateStr } = resolveTransitInstant(transitDate, tz, transitHour);
 
   // Evaluate at t and t + 1 hour for each body's signed speed (retrograde, applying)
   const posNow = calculatePositionsAtUtc(utMs);
   const posNext = calculatePositionsAtUtc(utMs + HOUR_MS);
+
+  // Resolve zodiac frame (explicit option overrides natal chart frame; default tropical)
+  // Transits follow the natal chart's frame; an explicit different frame throws.
+  const effectiveFrameOpt = transitFrameOptions(natalAstrologyChart?.meta?.frame, { frame, ayanamsa: ayanamsaOpt });
+  const resolvedFrame = resolveFrame(effectiveFrameOpt, posNow.julianDay, { offsetAt: 'transit' });
+  const frameOffset = resolvedFrame.offsetDeg;
 
   const ayanamsa = includeSidereal ? calculateLahiriAyanamsa(posNow.julianDay) : null;
   const natalCusps = natalAstrologyChart?.houses?.cusps?.length === 12
@@ -177,15 +187,17 @@ export function calculateAstrologyTransits(
     if (!nowP || nowP.longitude == null) continue;
 
     const delta = nextP ? signedDelta(nextP.longitude, nowP.longitude) : 0;
+    const frameLon = toFrame(nowP.longitude, frameOffset);
     const entry = {
-      longitude: nowP.longitude,
-      sign: nowP.sign,
-      degree: nowP.degree,
+      longitude: frameLon,
+      tropicalLongitude: nowP.longitude,
+      sign: getZodiacSign(frameLon),
+      degree: formatDegree(frameLon),
       retrograde: delta < 0
     };
 
     if (natalCusps) {
-      entry.transitHouse = getHouseForLongitude(nowP.longitude, natalCusps);
+      entry.transitHouse = getHouseForLongitude(frameLon, natalCusps);
     }
 
     if (includeSidereal) {
@@ -222,7 +234,8 @@ export function calculateAstrologyTransits(
   const aspects = [];
   for (const [transitPlanet, tData] of Object.entries(positions)) {
     const tLonNow = tData.longitude;
-    const speed = signedDelta(posNext[transitPlanet]?.longitude ?? tLonNow, tLonNow); // °/h
+    const tTropNow = tData.tropicalLongitude;
+    const speed = signedDelta(posNext[transitPlanet]?.longitude ?? tTropNow, tTropNow); // °/h (frame-independent)
 
     for (const [natalPlanet, nLon] of natalEntries) {
       const diffNow = angularDifference(tLonNow, nLon);
@@ -269,6 +282,9 @@ export function calculateAstrologyTransits(
     transitDate: dateStr,
     transitUtc: new Date(utMs).toISOString(),
     julianDay: posNow.julianDay,
+    meta: {
+      frame: resolvedFrame.meta
+    },
     positions,
     aspects,
     summary: {

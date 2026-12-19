@@ -807,7 +807,7 @@ async function calculateNatalChart(birthDate, birthTime, manualCoords, skipURLUp
   );
 
   const humanDesign = calculateHumanDesign(birthDate, birthHour, timezone);
-  const geneKeys = calculateGeneKeys(humanDesign);
+  const geneKeys = calculateGeneKeys(humanDesign, { labels: true });
 
   // Store for export
   calculatedData = { astrology, vedic, humandesign: humanDesign, genekeys: geneKeys, compatibility: null };
@@ -1426,7 +1426,7 @@ function initComparison() {
     );
 
     const humanDesign = calculateHumanDesign(birthDate, birthHour, location.timezone);
-    const geneKeys = calculateGeneKeys(humanDesign);
+    const geneKeys = calculateGeneKeys(humanDesign, { labels: true });
 
     return { astrology, vedic, humanDesign, geneKeys };
   }
@@ -1757,7 +1757,7 @@ function renderCompatibilityResults(results, chartA, chartB) {
             <div class="collapsible-content">
               ${gk.sharedKeys.map(k => `
                 <div class="compat-connection">
-                  <div class="compat-connection-title">Key ${k.key}: ${k.theme}</div>
+                  <div class="compat-connection-title">Key ${k.key}${k.gift ? `: ${k.gift}` : ''}${k.codonRing ? ` · ${k.codonRing.name || k.codonRing.aminoAcid}` : ''}</div>
                   <div class="compat-connection-desc">
                     ${k.resonance}<br>
                     <span style="color: var(--text-muted);">Shadow → Gift → Siddhi: ${k.shadow} → ${k.gift} → ${k.siddhi}</span>
@@ -1774,7 +1774,7 @@ function renderCompatibilityResults(results, chartA, chartB) {
             <div class="collapsible-content">
               ${gk.complementaryPairs.map(p => `
                 <div class="compat-connection">
-                  <div class="compat-connection-title">Key ${p.keyA} (${p.themeA}) ↔ Key ${p.keyB} (${p.themeB})</div>
+                  <div class="compat-connection-title">Key ${p.keyA} ↔ Key ${p.keyB}</div>
                   <div class="compat-connection-desc">${p.growthPath}</div>
                 </div>
               `).join('')}

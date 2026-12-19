@@ -33,11 +33,16 @@ console.log(hd.authority.name);          // "Emotional Authority"
 console.log(hd.profile.numbers);         // "2/4"
 console.log(hd.channels);                // [{ gates: [12, 22], name: "..." }]
 
-// Gene Keys
+// Gene Keys (structural by default; pass { labels: true } for optional credited spectrum labels)
 const gk = calculateGeneKeys(hd);
-console.log(gk.activationSequence.lifeWork.gift);  // "Discrimination"
-console.log(gk.activationSequence.lifeWork.shadow); // "Vanity"
-console.log(gk.activationSequence.lifeWork.siddhi); // "Purity"
+console.log(gk.activationSequence.lifeWork.keyLine);            // "12.2"
+console.log(gk.activationSequence.lifeWork.programmingPartner); // 11
+console.log(gk.activationSequence.lifeWork.codonRing.aminoAcid);// "Stop (terminator)"
+console.log(gk.pathways.length, gk.spokes.length);              // 11, 3
+
+// Optional credited Gene Keys labels (© Richard Rudd / Gene Keys Publishing Ltd — see NOTICE)
+const gkLabeled = calculateGeneKeys(hd, { labels: true });
+console.log(gkLabeled.activationSequence.lifeWork.gift);        // "Discrimination"
 ```
 
 ## API
@@ -143,36 +148,35 @@ features or re-derive anything.
 }
 ```
 
-### calculateGeneKeys(humanDesignData)
+### calculateGeneKeys(humanDesignData, options?)
 
-Returns Gene Keys profile from Human Design data.
+Returns a structural Gene Keys profile across the three sequences (credited to Gene Keys® by Richard Rudd, https://genekeys.com).
+
+By default (`{ labels: false }`), returns only structural data: key numbers, lines, wheel-opposite `programmingPartner`, biochemical amino-acid `codonRing` (`{ id, aminoAcid, gates }`), all 11 `pathways`, 3 dashed Pearl `spokes`, `spheres` map, `aliases: { core: 'vocation', brand: 'lifeWork' }`, and `url` links to `https://genekeys.com/gene-key-N/`.
+
+Pass `{ labels: true }` to opt into Richard Rudd's 192 Shadow/Gift/Siddhi keywords and 21 Codon Ring names (excluded from MIT relicensing — see `NOTICE`).
 
 **Returns:**
 
 ```javascript
 {
   activationSequence: {
-    lifeWork: { key, line, keyLine, shadow, gift, siddhi },
-    evolution: { key, line, keyLine, shadow, gift, siddhi },
-    radiance: { key, line, keyLine, shadow, gift, siddhi },
-    purpose: { key, line, keyLine, shadow, gift, siddhi }
+    lifeWork: { key, line, keyLine, sphere, programmingPartner, codonRing, url /* + shadow, gift, siddhi, spectrum when labels: true */ },
+    evolution: { ... },
+    radiance: { ... },
+    purpose: { ... }
   },
-  venusSequence: {
-    attraction: { key, line, keyLine, shadow, gift, siddhi },
-    iq: { key, line, keyLine, shadow, gift, siddhi },
-    eq: { key, line, keyLine, shadow, gift, siddhi },
-    sq: { key, line, keyLine, shadow, gift, siddhi }
-  },
-  pearlSequence: {
-    vocation: { key, line, keyLine, shadow, gift, siddhi },
-    culture: { key, line, keyLine, shadow, gift, siddhi },
-    pearl: { key, line, keyLine, shadow, gift, siddhi }
-  },
-  core: { ... },       // Same as vocation (Design Mars) - Venus Sequence lens
-  brand: { ... },      // Same as lifeWork (Personality Sun) - Pearl Sequence lens
-  allKeys: [...],      // All 11 Gene Keys in the profile
-  primeGifts: [...],   // The 4 gifts from Activation Sequence
-  summary: "Life's Work: 12.2 (Discrimination), ..."
+  venusSequence: { attraction, iq, eq, sq },
+  pearlSequence: { vocation, culture, pearl },
+  core: { ... },       // Same key as vocation (Design Mars)
+  brand: { ... },      // Same key as lifeWork (Personality Sun)
+  spheres: { ... },    // All 13 sphere ids
+  aliases: { core: "vocation", brand: "lifeWork" },
+  pathways: [ /* 11 pathway objects with id, sequence, from, to, fromKey, toKey, style, via? */ ],
+  spokes: [ /* 3 Pearl dashed spokes */ ],
+  allKeys: [ /* 11 spheres */ ],
+  meta: { frame, labels: false },
+  summary: "Life's Work: 12.2, Evolution: ..."
 }
 ```
 
@@ -250,18 +254,47 @@ Add to your Claude Code settings (`~/.claude/settings.json`):
 Then ask Claude:
 > "Calculate my birth chart for June 15, 1990 at 2:30 PM in New York"
 
+### Sidereal Frames, Timing Cycles & Cross-System Bonds (1.8.0+)
+
+```javascript
+import {
+  calculateHumanDesign,
+  calculateFullProfile,
+  calculateTimingWindows,
+  compareVedic
+} from 'natalengine';
+
+// Sidereal Human Design / Astrology (explicit ayanamsa required when frame === 'sidereal')
+const sidHD = calculateHumanDesign('1985-06-15', 14.5, -6, {
+  frame: 'sidereal',
+  ayanamsa: 'true-sidereal-midpoint' // 'lahiri' | 'fagan-bradley' | 'true-sidereal-midpoint' | number | { valueAtEpochDeg, ratePerYearArcsec }
+});
+console.log(sidHD.meta.frame); // { zodiac: 'sidereal', ayanamsa: 'true-sidereal-midpoint', offsetDeg: 31.0784, ... }
+
+// Timing Cycles Engine (transit arcs with retrograde multi-hits + Maha/Antar/Pratyantar Dasha + HD transits + convergence)
+const timing = calculateTimingWindows('1990-06-15', 14.5, -5, 40.7128, -74.006, {
+  targetDate: '2026-06-15',
+  windowDaysBefore: 45,
+  windowDaysAfter: 90,
+  orb: 2.0
+});
+console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.convergence);
+```
+
 ### Available Tools
 
 | Tool | Description |
 |------|-------------|
-| `calculate_full_profile` | Unified woven multi-system profile (HD, Gene Keys, Tropical, Sidereal, Astrocartography) |
-| `calculate_natal_chart` | Complete profile (Western, Vedic, Human Design, Gene Keys) |
-| `calculate_astrology` | Western natal chart with Whole Sign or Placidus houses |
+| `calculate_full_profile` | Unified woven multi-system profile (`detail`: `'compact' \| 'standard' \| 'full'`, `frame`/`ayanamsa`, `gene_keys_labels` opt-in) |
+| `get_timing_windows` | Multi-month transit arcs (entry/peak/retrograde/exit), Maha/Antar/Pratyantar Dasha, HD sky/electromagnetic transits, convergence (`detail` supported) |
+| `compare_bonds` | Cross-system relationship bond comparison (HD composite + electromagnetic, GK programming partners & rings, Astrology synastry, Vedic Ashtakoota 36-pt; `detail` supported) |
+| `calculate_natal_chart` | Complete profile (Astrology, Vedic, Human Design, Gene Keys) with `frame`/`ayanamsa` |
+| `calculate_astrology` | Natal astrology chart (Tropical or Sidereal frame) with Whole Sign or Placidus houses |
 | `calculate_astrology_transits` | Tropical (+ optional Sidereal) transit aspects, orbs, exactness, applying/separating, transit houses |
 | `calculate_vedic` | Sidereal / Vedic (Jyotish) chart with Lahiri ayanamsa, Nakshatras, Vimshottari Dasha |
-| `calculate_human_design` | Human Design chart |
-| `calculate_gene_keys` | Gene Keys profile |
-| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (zodiac-invariant) |
+| `calculate_human_design` | Human Design chart (`frame`/`ayanamsa`) |
+| `calculate_gene_keys` | Structural Gene Keys profile across the three sequences (`frame`/`ayanamsa`, `labels: false` default) |
+| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (frame-independent, deduplicated parans) |
 | `get_location_astro_report` | Active astrocartography lines & parans for a specific place |
 | `calculate_hd_transits` | Human Design gate/channel transit overlay |
 | `analyze_team` | Human Design Penta / group analysis |
@@ -280,14 +313,8 @@ Then ask Claude:
 |--------|------|
 | **Astrology** | Sun, Moon, Rising, all planets, nodes, midheaven, aspects, elements, modalities |
 | **Human Design** | Type, Strategy, Authority, Profile, Definition, Centers, Gates (13 planets × 2 with line/color/tone/base), Channels with circuitry, Incarnation Cross (192 named), Variable (4 arrows / PHS), Transits, Connection charts, Penta |
-| **Gene Keys** | Activation Sequence, Venus Sequence, Pearl Sequence with shadow/gift/siddhi |
+| **Gene Keys** | Three sequences (11 pathways, 3 Pearl spokes, wheel-derived programming partners, 21 amino-acid codon rings); optional credited spectrum labels via `{ labels: true }` |
 
-## What's NOT Included
+## License & Notice
 
-- Long-form interpretations or readings (keynote-level descriptions are included)
-- Progressed charts
-- Solar/Saturn returns (planned)
-
-## License
-
-MIT
+MIT for all code, astronomy, and structural math. Optional Gene Keys terminology (`src/data/gene-key-labels.js`) is credited to Richard Rudd / Gene Keys Publishing Ltd and excluded from MIT relicensing — see [NOTICE](./NOTICE).
