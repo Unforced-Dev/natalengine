@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.8.1] - 2026-12-21
+
+Astrocartography curve fixes and a new version number. A 1.8.0 build with the old curves is already vendored in an app, so this release gets its own version: provenance, cache keys and diagnostics can now tell old curves from fixed ones.
+
+### Fixed
+
+- **Rising and setting lines near the equinox points (`src/calculators/astrocartography.js`)**: when a body sits close to 0° or 180° its ASC/DSC curve runs almost along a meridian, and the 2° longitude scan lost most of it. These curves are now sampled by latitude. For a birth on 1943-09-23 at 12:00 UTC at 40, 90, the birth place itself now shows Mercury DSC (21 km), Neptune DSC (39 km) and Sun DSC (145 km); 1.8.0 drew no line within 300 km.
+- **ASC/DSC no longer swap or mirror**: points where the body is setting are not drawn on the ASC line (or the reverse) at polar latitudes, and are no longer flipped into the wrong hemisphere. High-latitude stretches are restored.
+- **Natal astrology**: aspect `applying` now comes from both bodies' real speeds (it compared longitudes before). Sun, Moon, planets and nodes gain `speedDegPerDay` and `retrograde`.
+- **Edge cases**: Human Design Tone and Base use exact divisors; `getNakshatra` handles 360° and negative longitudes; the first Pratyantardasha of a Mahadasha names its previous lord.
+
+### Changed
+
+- **Timing window cap**: `calculateTimingWindows` accepts 0 to 730 days each way and throws `RangeError` beyond that, so one call cannot hang the MCP server.
+- **MCP `ayanamsa` alone implies sidereal**: giving `ayanamsa` without `frame` now computes in the sidereal frame. The Vedic plate in `calculate_natal_chart` stays Lahiri.
+
+The last two are also listed under 1.8.0 below, but the vendored 1.8.0 build does not have them.
+
 ## 1.8.0 — 2026-12-16
 
 Sidereal HD/GK/Astrology frames, Gene Keys structural completeness & IP hygiene, deduplicated astrocartography crossings, strict UTC offset validation, Timing Cycles engine, and Agent-First MCP ergonomics.
