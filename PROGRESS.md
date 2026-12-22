@@ -1,4 +1,9 @@
-# PROGRESS — natalengine 1.8.1 release prep (T-1434)
+# PROGRESS — natalengine 1.8.2 (T-1446)
+
+- Done: exact line crossings, steep-curve sampling, regression tests, version 1.8.2, changelog.
+- Next (coordinator): approve, then `npm pack` this branch and re-vendor into `natal`. Not pushed, merged or published.
+
+# Earlier: 1.8.1 release prep (T-1434)
 
 - Done: version 1.8.1 (package, lockfile, both MCP servers), changelog, equinox regression test.
 - Next (coordinator): approve, then `npm pack` this branch and re-vendor the 1.8.1 tarball into `natal`. Not pushed, merged or published.

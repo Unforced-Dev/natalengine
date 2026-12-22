@@ -113,7 +113,9 @@ The fixed obliquity mattered most for old charts at high latitudes, where the As
   (checked at 69.65°N, 78.22°N, 89.5°N, 70°S, 85°S). If the cusp solver ever fails below that latitude, the reason
   is `'no-convergence'`; none of the 300 Swiss charts hit it.
 - **Astrocartography** uses the same frame since 1.7.0, so at a planet's MC line the natal MC equals the planet to
-  under 1″ (before: up to 12″ for a 1900 birth).
+  under 1″ (before: up to 12″ for a 1900 birth). Since 1.8.2 line crossings are solved from the line equations; over
+  400 births none was missing or false, and each planet's zodiac degree (ecliptic latitude ignored, as in every line
+  here) stood within 0.00001° of the horizon there (astronomy-engine).
 
 ## Human Design Definition Audit (Issue #1)
 

@@ -551,7 +551,7 @@ async function handleGetPlanetaryPositions(args) {
 const server = new Server(
   {
     name: "starchart",
-    version: "1.8.1"
+    version: "1.8.2"
   },
   {
     capabilities: {

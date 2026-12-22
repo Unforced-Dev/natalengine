@@ -294,7 +294,7 @@ console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.converge
 | `calculate_vedic` | Sidereal / Vedic (Jyotish) chart with Lahiri ayanamsa, Nakshatras, Vimshottari Dasha |
 | `calculate_human_design` | Human Design chart (`frame`/`ayanamsa`) |
 | `calculate_gene_keys` | Structural Gene Keys profile across the three sequences (`frame`/`ayanamsa`, `labels: false` default) |
-| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (frame-independent, deduplicated parans) |
+| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (frame-independent) and their exact crossings (parans) |
 | `get_location_astro_report` | Active astrocartography lines & parans for a specific place |
 | `calculate_hd_transits` | Human Design gate/channel transit overlay |
 | `analyze_team` | Human Design Penta / group analysis |

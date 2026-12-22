@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.8.2] - 2026-12-21
+
+Astrocartography lines and crossings (`src/calculators/astrocartography.js`) now come straight from the line equations.
+
+### Fixed
+
+- **Holes in steep rising and setting lines**: every ASC/DSC curve gets extra points by latitude wherever it is steep, so neighbouring points are at most 2° apart. Venus ASC for 1931-09-23 12:00 UTC-7 read 3,575 km from its own equator crossing; it is now on it.
+- **Lost and mislabelled crossings**: `parans` are solved exactly instead of matched on a 2° longitude grid. Near-vertical lines no longer lose crossings (1933-03-21 06:00 UT: Mercury ASC × Uranus ASC at 66.5, 1.7), and crossings are no longer listed on the rising line where the planet is setting, or the reverse.
+
+### Changed
+
+- ASC/DSC `points` run west to east along the curve, so a curve that passes the date line starts mid-map, ends at 180 and resumes at -180. Steep curves have more points (up to about 160, was 91).
+- `options.orb` only decides when two MC/IC meridians count as running together. Other crossings are exact.
+
 ## [1.8.1] - 2026-12-21
 
 Astrocartography curve fixes and a new version number. A 1.8.0 build with the old curves is already vendored in an app, so this release gets its own version: provenance, cache keys and diagnostics can now tell old curves from fixed ones.

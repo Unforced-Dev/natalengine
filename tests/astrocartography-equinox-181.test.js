@@ -80,13 +80,13 @@ describe('Equinox noon 1943-09-23 12:00 UTC astrocartography', () => {
   });
 });
 
-test('package, lockfile and both MCP servers report version 1.8.1', () => {
+test('package, lockfile and both MCP servers report the same version', () => {
   const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  const { version } = JSON.parse(read('package.json'));
   const lock = JSON.parse(read('package-lock.json'));
-  assert.equal(JSON.parse(read('package.json')).version, '1.8.1');
-  assert.equal(lock.version, '1.8.1');
-  assert.equal(lock.packages[''].version, '1.8.1');
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[''].version, version);
   for (const path of ['src/mcp/index.js', 'mcp-server/src/index.js']) {
-    assert.match(read(path), /version: "1\.8\.1"/, path);
+    assert.ok(read(path).includes(`version: "${version}"`), path);
   }
 });
