@@ -22,18 +22,21 @@
 
 import {
   calculateBirthPositions,
-  calculateAscendant,
-  calculateMidheaven,
   calculateGMST,
   calculateLST,
-  obliquityOfDate,
-  dateToJulianDay
+  obliquityOfDate
 } from './astronomy.js';
 import { parseDateComponents } from './utils.js';
 
 // Constants
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+
+// ASC/DSC curves: spacing between points and highest latitude drawn (degrees)
+const CURVE_STEP = 2;
+const MAX_CURVE_LATITUDE = 80;
+// Stop this far short of where rising turns into setting (degrees of hour angle)
+const TURN_MARGIN = 0.01;
 
 // Planet display info for lines
 const PLANET_INFO = {
@@ -142,126 +145,38 @@ function findMCLongitude(planetLongitude, gst, obliquity) {
 }
 
 /**
- * Find latitude where a planet is on the Ascendant at a given longitude
- *
- * The Ascendant formula:
- * tan(ASC) = cos(RAMC) / -(sin(ε) * tan(φ) + cos(ε) * sin(RAMC))
- *
- * Given ASC (planet longitude) and RAMC (LST), solve for φ (latitude).
- *
- * @param {number} planetLongitude - Planet's ecliptic longitude (target ASC)
- * @param {number} lst - Local Sidereal Time at the test longitude
- * @returns {number|null} Latitude where planet is on ASC, or null if no solution
+ * Wrap a longitude or hour angle to -180..180 degrees
  */
-function findASCLatitude(planetLongitude, lst, obliquity) {
-  const ascRad = planetLongitude * DEG_TO_RAD;
-  const lstRad = lst * DEG_TO_RAD;
-  const oblRad = obliquity * DEG_TO_RAD;
-
-  // Horizon condition:
-  // cos(LST) * cos(λ) + cos(ε) * sin(LST) * sin(λ) + sin(ε) * sin(λ) * tan(φ) = 0
-  // Solved via sin/cos (avoids tan(λ) overflow near solstices 90° / 270°).
-  const sinASC = Math.sin(ascRad);
-  const cosASC = Math.cos(ascRad);
-  const sinObl = Math.sin(oblRad);
-  const cosObl = Math.cos(oblRad);
-  const sinLST = Math.sin(lstRad);
-  const cosLST = Math.cos(lstRad);
-
-  const denom = sinASC * sinObl;
-  if (Math.abs(denom) < 1e-10) {
-    return null;
-  }
-
-  const tanPhi = -(cosLST * cosASC + cosObl * sinLST * sinASC) / denom;
-
-  // Check if solution is valid (latitude must be -90 to 90)
-  if (!isFinite(tanPhi)) {
-    return null;
-  }
-
-  const lat = Math.atan(tanPhi) * RAD_TO_DEG;
-  if (lat > 90 || lat < -90) {
-    return null;
-  }
-
-  // Verify the solution is on the eastern (rising / ASC) horizon, not DSC.
-  // For a given (LST, λ), tan(φ) is unique; negating lat does not swap
-  // rising/setting. If MC-corrected ASC is opposite λ, λ is setting here.
-  const calcASC = calculateAscendantDirect(lst, lat, obliquity);
-  let diff = Math.abs(normalizeAngle(calcASC) - normalizeAngle(planetLongitude));
-  if (diff > 180) diff = 360 - diff;
-
-  if (diff > 1) {
-    return null;
-  }
-
-  return lat;
+function wrapLongitude(lon) {
+  if (lon > 180) return lon - 360;
+  if (lon < -180) return lon + 360;
+  return lon;
 }
 
 /**
- * Calculate Midheaven directly from LST and obliquity
+ * The place on Earth with the planet's ecliptic point straight overhead.
+ *
+ * Its rising (ASC) and setting (DSC) lines are the two halves of the great
+ * circle 90° from this place, so everything about them follows from it.
+ *
+ * @returns {{dec: number, lon: number}} Declination (= latitude) and longitude, degrees
  */
-function calculateMidheavenDirect(lst, obliquity) {
-  const lstRad = lst * DEG_TO_RAD;
+function findZenithPoint(planetLongitude, gst, obliquity) {
+  const lamRad = planetLongitude * DEG_TO_RAD;
   const oblRad = obliquity * DEG_TO_RAD;
-  return normalizeAngle(Math.atan2(Math.sin(lstRad), Math.cos(lstRad) * Math.cos(oblRad)) * RAD_TO_DEG);
+  const ra = Math.atan2(Math.cos(oblRad) * Math.sin(lamRad), Math.cos(lamRad)) * RAD_TO_DEG;
+  return {
+    dec: Math.asin(Math.sin(oblRad) * Math.sin(lamRad)) * RAD_TO_DEG,
+    lon: wrapLongitude(normalizeAngle(ra - gst))
+  };
 }
 
 /**
- * Calculate Ascendant directly from LST and latitude
+ * Latitude at which the planet is on the horizon, `hourAngle` degrees from
+ * its zenith point (east is positive): sin(φ) sin(δ) + cos(φ) cos(δ) cos(H) = 0.
  */
-function calculateAscendantDirect(lst, latitude, obliquity) {
-  const lstRad = lst * DEG_TO_RAD;
-  const latRad = latitude * DEG_TO_RAD;
-  const oblRad = obliquity * DEG_TO_RAD;
-
-  const y = Math.cos(lstRad);
-  const x = -(Math.sin(oblRad) * Math.tan(latRad) + Math.cos(oblRad) * Math.sin(lstRad));
-
-  let asc = Math.atan2(y, x) * RAD_TO_DEG;
-  asc = normalizeAngle(asc);
-
-  // MC-based correction: ASC must be within 180° following MC in zodiacal order
-  // (mirrors astronomy.js calculateAscendant so polar latitudes never swap ASC/DSC).
-  const mc = calculateMidheavenDirect(lst, obliquity);
-  if (normalizeAngle(asc - mc) > 180) {
-    asc = normalizeAngle(asc + 180);
-  }
-
-  return asc;
-}
-
-/**
- * Sample a rising horizon (ASC) curve by latitude for near-equinox longitudes
- * where the curve runs almost vertically along a meridian.
- */
-function sampleHorizonByLatitude(targetLongitude, gst, obliquity) {
-  const lamRad = targetLongitude * DEG_TO_RAD;
-  const oblRad = obliquity * DEG_TO_RAD;
-  const sinDec = Math.sin(oblRad) * Math.sin(lamRad);
-  const cosDec = Math.hypot(Math.cos(lamRad), Math.cos(oblRad) * Math.sin(lamRad));
-  const ra = normalizeAngle(Math.atan2(Math.cos(oblRad) * Math.sin(lamRad), Math.cos(lamRad)) * RAD_TO_DEG);
-  const tanDec = sinDec / cosDec;
-  const maxLat = Math.min(80, 90 - Math.asin(Math.min(1, Math.abs(sinDec))) * RAD_TO_DEG);
-
-  const points = [];
-  for (let lat = -80; lat <= 80; lat += 2) {
-    if (Math.abs(lat) > maxLat) continue;
-    const ratio = -Math.tan(lat * DEG_TO_RAD) * tanDec;
-    if (Math.abs(ratio) > 1) continue;
-
-    // Rising horizon: hour angle H in [-180°, 0°], so sin(H) <= 0 (dAlt/dt >= 0).
-    const hourAngle = -Math.acos(ratio) * RAD_TO_DEG;
-    const lst = normalizeAngle(ra + hourAngle);
-    let lon = lst - gst;
-    if (lon > 180) lon -= 360;
-    if (lon < -180) lon += 360;
-
-    points.push({ lat, lon });
-  }
-
-  return points;
+function horizonLatitude(hourAngle, dec) {
+  return Math.atan(-Math.cos(hourAngle * DEG_TO_RAD) / Math.tan(dec * DEG_TO_RAD)) * RAD_TO_DEG;
 }
 
 /**
@@ -299,46 +214,71 @@ function calculateMeridianLine(planetLongitude, gst, angleType, obliquity) {
 /**
  * Calculate ASC/DSC line points for a planet
  *
- * ASC lines are curves that vary by latitude.
+ * Points run west to east along the curve, on every even degree of longitude.
+ * Where the curve is steep, every even degree of latitude is added, so
+ * neighbouring points are never more than 2° apart either way.
  *
- * @param {number} planetLongitude - Planet's ecliptic longitude
- * @param {number} gst - Greenwich apparent sidereal time at birth (degrees)
+ * @param {{dec: number, lon: number}} zenith - Planet's zenith point
  * @param {string} angleType - 'ASC' or 'DSC'
  * @returns {Object} Line data with points
  */
-function calculateHorizonLine(planetLongitude, gst, angleType, obliquity) {
-  // For DSC, add 180° to the planet longitude
-  const targetLongitude = angleType === 'DSC'
-    ? normalizeAngle(planetLongitude + 180)
-    : planetLongitude;
+function calculateHorizonLine(zenith, angleType) {
+  const { dec, lon: zenithLon } = zenith;
+
+  // Hour angle runs -180..0 while the planet rises and 0..180 while it sets.
+  // Latitude goes one way only along each half, between these two ends.
+  const isRising = angleType === 'ASC';
+  const turnLat = 90 - Math.abs(dec);
+  const northFirst = isRising === (dec >= 0);
+  const hourAngleAt = lat => {
+    const h = Math.acos(-Math.tan(lat * DEG_TO_RAD) * Math.tan(dec * DEG_TO_RAD)) * RAD_TO_DEG;
+    return isRising ? -h : h;
+  };
+
+  // The curve ends at the drawn limit, or just short of the point where
+  // rising turns into setting.
+  let first, last;
+  if (turnLat > MAX_CURVE_LATITUDE) {
+    const lat = northFirst ? MAX_CURVE_LATITUDE : -MAX_CURVE_LATITUDE;
+    first = { lat, h: hourAngleAt(lat) };
+    last = { lat: -lat, h: hourAngleAt(-lat) };
+  } else {
+    const [h1, h2] = isRising ? [-180 + TURN_MARGIN, -TURN_MARGIN] : [TURN_MARGIN, 180 - TURN_MARGIN];
+    first = { lat: horizonLatitude(h1, dec), h: h1 };
+    last = { lat: horizonLatitude(h2, dec), h: h2 };
+  }
 
   const points = [];
+  const add = (lat, lon) => points.push({ lat, lon });
+  const addBetween = (from, to) => {
+    if (Math.abs(to.lat - from.lat) <= CURVE_STEP) return;
+    const low = Math.min(from.lat, to.lat);
+    const high = Math.max(from.lat, to.lat);
+    const lats = [];
+    for (let lat = (Math.floor(low / CURVE_STEP) + 1) * CURVE_STEP; lat < high; lat += CURVE_STEP) lats.push(lat);
+    if (to.lat < from.lat) lats.reverse();
+    for (const lat of lats) add(lat, wrapLongitude(zenithLon + hourAngleAt(lat)));
+  };
 
-  // Scan across all longitudes to find where ASC = planet longitude
-  for (let lon = -180; lon <= 180; lon += 2) {
-    // Calculate LST at this longitude
-    const lst = normalizeAngle(gst + lon);
-
-    // Find latitude where ASC equals target
-    const lat = findASCLatitude(targetLongitude, lst, obliquity);
-
-    if (lat !== null && lat >= -80 && lat <= 80) {
-      points.push({ lat, lon });
+  add(first.lat, wrapLongitude(zenithLon + first.h));
+  let prev = first;
+  const firstLon = zenithLon + first.h;
+  const lastLon = zenithLon + last.h;
+  for (let lon = (Math.floor(firstLon / CURVE_STEP) + 1) * CURVE_STEP; lon < lastLon; lon += CURVE_STEP) {
+    const h = lon - zenithLon;
+    const next = { lat: horizonLatitude(h, dec), h };
+    addBetween(prev, next);
+    if (Math.abs(lon) === 180) {
+      // Close the curve at the east map edge and reopen it at the west
+      add(next.lat, 180);
+      add(next.lat, -180);
+    } else {
+      add(next.lat, wrapLongitude(lon));
     }
+    prev = next;
   }
-
-  // Near equinox (target longitude ≈ 0° or 180°), the horizon curve runs almost
-  // vertically along a meridian, so a 2° longitude scan misses it or leaves large
-  // vertical gaps. Sample directly by latitude using the exact hour-angle equation.
-  if (points.length < 10) {
-    return {
-      type: 'curve',
-      points: sampleHorizonByLatitude(targetLongitude, gst, obliquity)
-    };
-  }
-
-  // Sort points by longitude for proper line drawing
-  points.sort((a, b) => a.lon - b.lon);
+  addBetween(prev, last);
+  add(last.lat, wrapLongitude(lastLon));
 
   return {
     type: 'curve',
@@ -355,7 +295,7 @@ function calculateHorizonLine(planetLongitude, gst, angleType, obliquity) {
  * @param {Object} options - Optional settings
  * @param {string[]} options.planets - Which planets to include (default: all)
  * @param {string[]} options.angles - Which angles to include (default: all)
- * @param {number} options.orb - Orb for considering a planet "angular" (default: 1°)
+ * @param {number} options.orb - How close two MC/IC meridians must be to list as a paran (default: 1°); other crossings are exact
  * @returns {Object} Astro cartography data with all lines
  */
 export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 0, options = {}) {
@@ -379,6 +319,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
   const obliquity = obliquityOfDate(jd);
 
   const lines = [];
+  const zenithPoints = {};
 
   // Calculate lines for each planet
   for (const planetKey of planets) {
@@ -387,6 +328,8 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     const planetInfo = PLANET_INFO[planetKey];
     const planetLon = planetPos.longitude;
+    const zenith = findZenithPoint(planetLon, gast, obliquity);
+    zenithPoints[planetKey] = zenith;
 
     // MC line
     if (angles.includes('MC')) {
@@ -424,7 +367,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // ASC line
     if (angles.includes('ASC')) {
-      const ascLine = calculateHorizonLine(planetLon, gast, 'ASC', obliquity);
+      const ascLine = calculateHorizonLine(zenith, 'ASC');
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -441,7 +384,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
 
     // DSC line
     if (angles.includes('DSC')) {
-      const dscLine = calculateHorizonLine(planetLon, gast, 'DSC', obliquity);
+      const dscLine = calculateHorizonLine(zenith, 'DSC');
       lines.push({
         planet: planetKey,
         planetName: planetInfo.name,
@@ -458,7 +401,7 @@ export function calculateAstroCartography(birthDate, birthHour = 12, timezone = 
   }
 
   // Find parans (line crossings)
-  const parans = findParans(lines, orb);
+  const parans = findParans(lines, zenithPoints, orb);
 
   return {
     birthInfo: {
@@ -517,17 +460,16 @@ function wrappedLonMidpoint(lon1, lon2) {
 
 /**
  * Find parans - locations where two planetary lines cross.
- * Deduplicates crossings so the same planet pair + angle pair never emits
- * duplicate crossing records within epsilon.
+ * Each pair of lines crosses at most once.
  *
  * @param {Array} lines - All calculated planetary lines
- * @param {number} orb - Orb for considering lines as crossing
+ * @param {Object} zenithPoints - Zenith point of each planet, by planet key
+ * @param {number} orb - How close two MC/IC meridians must be to count
  * @returns {Array} Paran crossings
  */
-function findParans(lines, orb = 1) {
+function findParans(lines, zenithPoints, orb) {
   const parans = [];
   const checked = new Set();
-  const dedupeEpsilon = Math.max(5, orb * 5);
 
   // Compare each line with others
   for (let i = 0; i < lines.length; i++) {
@@ -545,10 +487,8 @@ function findParans(lines, orb = 1) {
       if (checked.has(key)) continue;
       checked.add(key);
 
-      // Find deduplicated intersections for this pair
-      const crossings = findLineCrossings(line1, line2, orb, dedupeEpsilon);
-
-      for (const crossing of crossings) {
+      const crossing = findLineCrossing(line1, line2, zenithPoints, orb);
+      if (crossing) {
         parans.push({
           planet1: line1.planet,
           planet1Name: line1.planetName,
@@ -570,128 +510,60 @@ function findParans(lines, orb = 1) {
 }
 
 /**
- * Find where two lines cross (deduplicated within `epsilon` degrees).
+ * Find where two lines cross, from the line equations.
+ *
+ * @returns {{lat: number, lon: number}|null} The crossing, or null if the drawn lines never meet
  */
-function findLineCrossings(line1, line2, orb, epsilon = Math.max(5, orb * 5)) {
-  const crossings = [];
-
-  // Two meridian lines (MC/IC): constant longitude; at most one alignment
+function findLineCrossing(line1, line2, zenithPoints, orb) {
+  // Two meridians never cross away from the poles; list them when they run together
   if (line1.type === 'meridian' && line2.type === 'meridian') {
-    if (wrappedLonDiff(line1.longitude, line2.longitude) < orb) {
-      crossings.push({ lat: 0, lon: wrappedLonMidpoint(line1.longitude, line2.longitude) });
-    }
-    return crossings;
+    return wrappedLonDiff(line1.longitude, line2.longitude) < orb
+      ? { lat: 0, lon: wrappedLonMidpoint(line1.longitude, line2.longitude) }
+      : null;
   }
 
-  // Meridian + horizon curve: single-valued lat(lon), so at most ONE crossing
+  const zenith1 = zenithPoints[line1.planet];
+  const zenith2 = zenithPoints[line2.planet];
+  let crossing;
+
   if (line1.type === 'meridian' || line2.type === 'meridian') {
-    const meridian = line1.type === 'meridian' ? line1 : line2;
-    const curve = line1.type === 'curve' ? line1 : line2;
-
-    let bestPoint = null;
-    let bestLonDiff = Infinity;
-    let bestIdx = -1;
-
-    for (let idx = 0; idx < curve.points.length; idx++) {
-      const point = curve.points[idx];
-      const diff = wrappedLonDiff(point.lon, meridian.longitude);
-      if (diff < orb * 2 && diff < bestLonDiff) {
-        bestLonDiff = diff;
-        bestPoint = point;
-        bestIdx = idx;
-      }
-    }
-
-    if (bestPoint) {
-      let crossingLat = bestPoint.lat;
-      // Interpolate linearly with an adjacent bracketing point when available
-      for (const neighborIdx of [bestIdx - 1, bestIdx + 1]) {
-        const neighbor = curve.points[neighborIdx];
-        if (!neighbor) continue;
-        const span = wrappedLonDiff(bestPoint.lon, neighbor.lon);
-        if (span > 0 && span <= 4) {
-          const dBest = bestLonDiff;
-          const dNeighbor = wrappedLonDiff(neighbor.lon, meridian.longitude);
-          if (Math.abs((dBest + dNeighbor) - span) < 1e-6) {
-            const t = dBest / span;
-            crossingLat = bestPoint.lat + (neighbor.lat - bestPoint.lat) * t;
-            break;
-          }
-        }
-      }
-      crossings.push({ lat: crossingLat, lon: meridian.longitude });
-    }
-    return crossings;
+    const [lon, curve, zenith] = line1.type === 'meridian'
+      ? [line1.longitude, line2, zenith2]
+      : [line2.longitude, line1, zenith1];
+    if (!isOnSide(curve.angle, lon, zenith)) return null;
+    crossing = { lat: horizonLatitude(lon - zenith.lon, zenith.dec), lon };
+  } else {
+    // Both planets are on the horizon at the two opposite places 90° from both
+    // zenith points: plus and minus their cross product. Rising and setting swap
+    // between the two, so at most one of them is on this pair of lines.
+    const [x1, y1, z1] = unitVector(zenith1);
+    const [x2, y2, z2] = unitVector(zenith2);
+    const x = y1 * z2 - z1 * y2;
+    const y = z1 * x2 - x1 * z2;
+    const z = x1 * y2 - y1 * x2;
+    if (x === 0 && y === 0) return null; // identical or opposite planets share a curve; otherwise the lines meet only at the poles
+    const lat = Math.atan2(z, Math.hypot(x, y)) * RAD_TO_DEG;
+    const lon = Math.atan2(y, x) * RAD_TO_DEG;
+    crossing = [{ lat, lon }, { lat: -lat, lon: wrapLongitude(lon + 180) }]
+      .find(p => isOnSide(line1.angle, p.lon, zenith1) && isOnSide(line2.angle, p.lon, zenith2));
   }
 
-  // Two horizon curves: both are sampled on the same 2° longitude grid.
-  // True crossings occur where diff(lon) = lat1(lon) - lat2(lon) changes sign
-  // (or at an isolated near-tangent minimum within orb * 2). Two horizon curves
-  // on a sphere intersect at most twice (~180° apart).
-  const line2ByLon = new Map();
-  for (const p of line2.points) {
-    line2ByLon.set(p.lon, p.lat);
-  }
+  return crossing && Math.abs(crossing.lat) <= MAX_CURVE_LATITUDE ? crossing : null;
+}
 
-  const shared = [];
-  for (const p1 of line1.points) {
-    const lat2 = line2ByLon.get(p1.lon);
-    if (lat2 !== undefined) {
-      shared.push({ lon: p1.lon, lat1: p1.lat, lat2, diff: p1.lat - lat2 });
-    }
-  }
+/** Whether a longitude is on the rising (ASC) or setting (DSC) side of a planet */
+function isOnSide(angle, lon, zenith) {
+  const sinHourAngle = Math.sin((lon - zenith.lon) * DEG_TO_RAD);
+  return angle === 'ASC' ? sinHourAngle < 0 : sinHourAngle > 0;
+}
 
-  const candidates = [];
-  for (let i = 0; i < shared.length; i++) {
-    const cur = shared[i];
-    const next = shared[(i + 1) % shared.length];
-    if (!next || cur === next) continue;
-
-    const lonStep = wrappedLonDiff(cur.lon, next.lon);
-    // Skip gaps or polar asymptote jumps
-    if (lonStep > 4) continue;
-    if (Math.abs(cur.lat1 - next.lat1) > 40 || Math.abs(cur.lat2 - next.lat2) > 40) continue;
-
-    if (cur.diff === 0) {
-      candidates.push({ lat: cur.lat1, lon: cur.lon, dist: 0 });
-    } else if ((cur.diff > 0 && next.diff < 0) || (cur.diff < 0 && next.diff > 0)) {
-      const t = Math.abs(cur.diff) / (Math.abs(cur.diff) + Math.abs(next.diff));
-      const lat = cur.lat1 + (next.lat1 - cur.lat1) * t;
-      let dLon = next.lon - cur.lon;
-      if (dLon > 180) dLon -= 360;
-      if (dLon < -180) dLon += 360;
-      let lon = cur.lon + dLon * t;
-      if (lon > 180) lon -= 360;
-      if (lon < -180) lon += 360;
-      candidates.push({ lat, lon, dist: 0 });
-    }
-  }
-
-  // Fallback for nearly-tangent / conjunct curves that come within orb*2 without crossing
-  if (candidates.length === 0 && shared.length > 0) {
-    let best = null;
-    for (const s of shared) {
-      const absDiff = Math.abs(s.diff);
-      if (absDiff < orb * 2 && (!best || absDiff < best.dist)) {
-        best = { lat: (s.lat1 + s.lat2) / 2, lon: s.lon, dist: absDiff };
-      }
-    }
-    if (best) candidates.push(best);
-  }
-
-  candidates.sort((a, b) => a.dist - b.dist);
-
-  const curveEpsilon = Math.max(epsilon, 15);
-  for (const cand of candidates) {
-    const isDuplicate = crossings.some(c =>
-      Math.hypot(c.lat - cand.lat, wrappedLonDiff(c.lon, cand.lon)) < curveEpsilon
-    );
-    if (!isDuplicate) {
-      crossings.push({ lat: cand.lat, lon: cand.lon });
-    }
-  }
-
-  return crossings;
+function unitVector({ dec, lon }) {
+  const cosDec = Math.cos(dec * DEG_TO_RAD);
+  return [
+    cosDec * Math.cos(lon * DEG_TO_RAD),
+    cosDec * Math.sin(lon * DEG_TO_RAD),
+    Math.sin(dec * DEG_TO_RAD)
+  ];
 }
 
 /**

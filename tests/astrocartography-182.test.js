@@ -2,7 +2,7 @@
  * Steep rising/setting curves and exact line crossings (natalengine 1.8.2).
  *
  * 1.8.1 matched curves on a shared 2° longitude grid, so it lost crossings with
- * near-vertical lines, and it left steep curves with holes many degrees tall.
+ * near-vertical lines and listed some on the wrong side of the sky, and it left steep curves with holes many degrees tall.
  */
 
 import { test, describe } from 'node:test';
@@ -60,12 +60,13 @@ function missDegrees(acg, planet, angle, place) {
 const horizonLines = acg => acg.lines.filter(l => l.type === 'curve');
 
 describe('crossings with near-vertical lines', () => {
-  test('1933-03-21 06:00 UT: Mercury ASC crosses Uranus ASC near 65.5, 2', () => {
+  test('1933-03-21 06:00 UT: Mercury ASC crosses Uranus ASC at 66.5, 1.7', () => {
     const acg = calculateAstroCartography('1933-03-21', 6, 0);
     const found = acg.parans.filter(p =>
       [`${p.planet1} ${p.angle1}`, `${p.planet2} ${p.angle2}`].sort().join() === 'mercury ASC,uranus ASC');
     assert.equal(found.length, 1);
-    assert.ok(Math.abs(found[0].lat - 65.5) < 0.5 && Math.abs(found[0].lon - 2) < 0.5, JSON.stringify(found[0]));
+    // 1.8.0 put it at 65.5, 2 by interpolating its grid; the exact place is a degree north.
+    assert.ok(Math.abs(found[0].lat - 66.55) < 0.05 && Math.abs(found[0].lon - 1.69) < 0.05, JSON.stringify(found[0]));
   });
 
   test('every crossing of a horizon line sits on both lines, and none is missing', () => {
@@ -77,21 +78,22 @@ describe('crossings with near-vertical lines', () => {
         assert.ok(miss < 0.01, `${date} ${p.planet1} ${p.angle1} x ${p.planet2} ${p.angle2} misses by ${miss}°`);
       }
 
-      // Walk each drawn curve: wherever another planet changes side of the horizon
-      // or of the meridian, the curves cross and a crossing must be reported.
-      const reported = new Set(crossings.map(p => [`${p.planet1} ${p.angle1}`, `${p.planet2} ${p.angle2}`].sort().join()));
-      for (const line of horizonLines(acg)) {
+      // Lines follow the zodiac degree, so where the ecliptic lies along the horizon
+      // every planet is on it: two opposite places, one crossing per planet pair at each.
+      const onHorizonTwice = crossings.filter(p => /SC/.test(p.angle1) && /SC/.test(p.angle2));
+      assert.equal(onHorizonTwice.length, 90, `${date}: 45 planet pairs, 2 places`);
+
+      // A meridian crosses another planet's curve once if that planet is up at one end and down at the other.
+      let expected = 0;
+      for (const line of acg.lines.filter(l => l.type === 'meridian')) {
         for (const other of Object.keys(acg.positions).filter(name => name !== line.planet)) {
-          for (let i = 1; i < line.points.length; i++) {
-            const [a, b] = [line.points[i - 1], line.points[i]];
-            if (Math.abs(wrap(b.lon - a.lon)) > 10 || Math.abs(b.lat - a.lat) > 45) continue;
-            const [skyA, skyB] = [skyAt(acg, other, a), skyAt(acg, other, b)];
-            if (skyA.altitude * skyB.altitude >= 0 || (skyA.azimuth < 180) !== (skyB.azimuth < 180)) continue;
-            const key = [`${line.planet} ${line.angle}`, `${other} ${skyA.azimuth < 180 ? 'ASC' : 'DSC'}`].sort().join();
-            assert.ok(reported.has(key), `${date} missing ${key} near ${JSON.stringify(a)}`);
-          }
+          const [south, north] = [-80, 80].map(lat => skyAt(acg, other, { lat, lon: line.longitude }).altitude);
+          if (south * north < 0) expected++;
         }
       }
+      assert.equal(crossings.length - onHorizonTwice.length, expected, `${date}: meridian crossings`);
+      const pairs = new Set(crossings.map(p => `${p.planet1} ${p.angle1} ${p.planet2} ${p.angle2}`));
+      assert.equal(pairs.size, crossings.length, `${date}: a pair of lines crosses at most once`);
     }
   });
 });
@@ -117,6 +119,8 @@ describe('steep rising and setting curves', () => {
           const prev = line.points[i - 1];
           assert.ok(Math.abs(point.lat - prev.lat) < 2 + 1e-9 && Math.abs(wrap(point.lon - prev.lon)) < 2 + 1e-9,
             `${id} gap ${JSON.stringify(prev)} to ${JSON.stringify(point)}`);
+          // A map breaks the line where longitude jumps: only from one map edge to the other
+          if (Math.abs(point.lon - prev.lon) > 90) assert.deepEqual([prev.lon, point.lon], [180, -180], id);
         }
       }
     }
