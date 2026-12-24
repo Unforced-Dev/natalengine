@@ -4,6 +4,8 @@ Birth chart calculation engine for Western Astrology, Human Design, and Gene Key
 
 Returns clean, structured data for apps and AI integrations. No interpretation, just the facts.
 
+[Open Birth Chart](https://openbirthchart.com) is an app built on natalengine.
+
 ## Install
 
 ```bash
@@ -317,4 +319,4 @@ console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.converge
 
 ## License & Notice
 
-MIT for all code, astronomy, and structural math. Optional Gene Keys terminology (`src/data/gene-key-labels.js`) is credited to Richard Rudd / Gene Keys Publishing Ltd and excluded from MIT relicensing — see [NOTICE](./NOTICE).
+MIT for all code, astronomy, and structural math. Optional Gene Keys terminology (`src/data/gene-key-labels.js`) is credited to Richard Rudd / Gene Keys Publishing Ltd and excluded from MIT relicensing — see [NOTICE](./NOTICE). Bodygraph geometry comes from [hdkit](https://github.com/jdempcy/hdkit) (MIT, © 2023 Jonah Dempcy).

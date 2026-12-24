@@ -12,6 +12,7 @@ Astrocartography lines and crossings (`src/calculators/astrocartography.js`) now
 ### Changed
 
 - ASC/DSC `points` run west to east along the curve, so a curve that passes the date line starts mid-map, ends at 180 and resumes at -180. Steep curves have more points (up to about 160, was 91).
+- NOTICE credits hdkit (MIT, © 2023 Jonah Dempcy) for the bodygraph geometry.
 - `options.orb` only decides when two MC/IC meridians count as running together. Other crossings are exact.
 
 ## [1.8.1] - 2026-12-21
@@ -110,7 +111,7 @@ Multi-system expansion: astrological house systems, planetary transits, woven cr
 ### Fixed & Verified
 
 - **BodyGraph SVG Channel 10–34 disconnect (Issue #15)**: Added `INTEGRATION_BRIDGE_PATHS` (upper/lower halves + 10/34 mitered elbows) in `src/data/bodygraph-svg-data.js` and rendered it in `src/render/bodygraph-svg.js` and `src/components/bodygraph.js` so all four cross-junction Integration channels (`10-34`, `10-57`, `20-34`, `20-57`) connect visually across the shared bridge while keeping hanging gates and same-junction channels (`10-20`, `34-57`) clean.
-- **Human Design Definition audit (Issue #1)**: Audited `determineDefinitionType` BFS connected-components graph logic across all 5 definition types and Integration edge cases; verified 100% accuracy across synthetic graphs and real birth charts (the old channel-count heuristic was already replaced in `pre-rewrite`). Added explicit regression tests covering No Definition, Single, Split, Triple Split, Quadruple Split, visual crossings, and Integration channels.
+- **Human Design Definition audit (Issue #1)**: Audited `determineDefinitionType` BFS connected-components graph logic across all 5 definition types and Integration edge cases; verified 100% accuracy across synthetic graphs and real birth charts (the old channel-count heuristic was already replaced in 1.2.0). Added explicit regression tests covering No Definition, Single, Split, Triple Split, Quadruple Split, visual crossings, and Integration channels.
 - **True Lunar Node precision verification (Issue #16)**: Verified the 1.6.1 osculating true node (`trueNodeLongitude`) directly against Swiss Ephemeris 2.10.03 `SE_TRUE_NODE` over 2,000 instants (1900–2050): median **3.77″**, mean **4.28″**, RMS **5.27″**, p99 **13.14″**, max **16.79″** (`0.0047°`). Added explicit regression test and documented evidence in `ACCURACY.md`.
 - **Chart angles use the true obliquity of date and apparent sidereal time** (was a fixed J2000 obliquity and mean sidereal time). Ascendant, MC and house cusps now match Swiss Ephemeris within 1″; before, old high-latitude charts were off by up to 6.8′. Astrocartography lines use the same frame (`birthInfo` gains `gast` and `obliquity`). New export `obliquityOfDate(jd)` from `astronomy.js`.
 - `calculateAstrologyTransits` reads a `YYYY-MM-DDTHH:MM` date without an offset as local time at `timezone` (it used the host's zone) and rejects malformed or impossible dates with a `RangeError` (it rolled `2026-02-31` over to March).

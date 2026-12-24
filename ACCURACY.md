@@ -49,7 +49,7 @@ wrong, what changed and how it was checked.
   match Astrotheme's published true node.
 - **Red first.**
   - `reference-charts` failed on the three audit misses at the start (Obama D.Moon 38.4, Biden P.NN/SN 29.6/30.6).
-  - `accuracy-properties` failed all 4 checks on the node-only commit (pre-rewrite, old solver): 967 births more than 1″
+  - `accuracy-properties` failed all 4 checks on the node-only commit (old solver): 967 births more than 1″
     off the arc, 385 instants more than 5 min from Swiss, 9 nodes ≥ ¼ tone, 347 offset differences.
   - In a scratch copy, putting back the old 5-term node turned Biden red and failed 1,893/2,000 nodes. Putting back
     the old 0.001° tolerance failed 16 births on the 88° ± 1″ check. Restoring the code turned both green.
@@ -119,7 +119,7 @@ The fixed obliquity mattered most for old charts at high latitudes, where the As
 
 ## Human Design Definition Audit (Issue #1)
 
-- Audited `determineDefinitionType` (BFS connected components over defined centers connected by active channels). The original `1.0.x` channel-count bug was replaced in `pre-rewrite`; all 36 channels match `GATES[g].center` with 0 mismatches, and all 6 Integration channels (`10-20`, `10-34`, `10-57`, `20-34`, `20-57`, `34-57`) connect their exact center pairs.
+- Audited `determineDefinitionType` (BFS connected components over defined centers connected by active channels). The original `1.0.x` channel-count bug was replaced in 1.2.0; all 36 channels match `GATES[g].center` with 0 mismatches, and all 6 Integration channels (`10-20`, `10-34`, `10-57`, `20-34`, `20-57`, `34-57`) connect their exact center pairs.
 - Verified across synthetic graphs and real birth charts covering all 5 definition types (`No Definition`, `Single Definition`, `Split Definition`, `Triple Split Definition`, `Quadruple Split Definition`), visual non-connecting crossings (`26-44` + `2-14`), and Integration channel combinations (`tests/hd-features.test.js`).
 
 ## BodyGraph SVG Integration Bridge (Issue #15)

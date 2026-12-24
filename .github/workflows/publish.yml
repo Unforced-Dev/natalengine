@@ -4,7 +4,7 @@ name: Publish to npm
 # credential from GitHub's OIDC token and auto-generates a provenance
 # attestation (no --provenance flag needed). Configure the trusted publisher
 # once at npmjs.com → natalengine → Settings → Trusted Publishing:
-#   Organization: Unforced-Dev · Repository: natal-engine · Workflow: publish.yml
+#   Organization: Unforced-Dev · Repository: natalengine · Workflow: publish.yml
 #
 # Triggers on a pushed v* tag (matches the `git tag vX.Y.Z && git push --tags`
 # flow) and on manual dispatch (to publish a tag that's already been pushed).

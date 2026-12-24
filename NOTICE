@@ -22,6 +22,15 @@ under MIT. They are included solely as opt-in descriptive reference data (disabl
 default; enabled only when a caller explicitly passes `{ labels: true }`), with credit
 and reference links to https://genekeys.com/gene-key-N/.
 
+3. Bodygraph Geometry (Third-Party, MIT License)
+------------------------------------------------
+Bodygraph geometry from https://github.com/jdempcy/hdkit, MIT, Copyright (c) 2023 Jonah Dempcy
+
+It is used in `src/data/bodygraph-svg-data.js`. The MIT permission notice in LICENSE
+applies to it under that copyright.
+
+4. Affiliation
+--------------
 NatalEngine is an independent open-source project and is not affiliated with, endorsed
 by, or sponsored by Gene Keys Publishing Ltd or Jovian Archive Corporation.
 
