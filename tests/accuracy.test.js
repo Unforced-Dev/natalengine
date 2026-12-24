@@ -468,6 +468,7 @@ describe('Human Design - Invented Charts Checked Against Swiss Ephemeris', () =>
     assert.strictEqual(result.gates.design.sun.gate, 51, 'Design Sun should be gate 51');
     assert.strictEqual(result.gates.design.sun.line, 3, 'Design Sun should be line 3');
     assert.strictEqual(result.gates.design.earth.gate, 57, 'Design Earth should be gate 57');
+    assert.strictEqual(result.gates.design.moon.gate, 34, 'Design Moon should be gate 34');
     assert.strictEqual(result.gates.design.northNode.gate, 32, 'Design North Node should be gate 32');
     assert.strictEqual(result.gates.design.mercury.gate, 27, 'Design Mercury should be gate 27');
     assert.strictEqual(result.gates.design.venus.gate, 51, 'Design Venus should be gate 51');
@@ -486,9 +487,8 @@ describe('Human Design - Invented Charts Checked Against Swiss Ephemeris', () =>
 
     // Channels
     const channelPairs = result.channels.map(c => [...c.gates].sort((a,b) => a-b).join('-')).sort();
-    for (const pair of ['17-62', '20-57', '32-54', '42-53']) {
-      assert.ok(channelPairs.includes(pair), `Should have channel ${pair}`);
-    }
+    assert.deepStrictEqual(channelPairs, ['17-62', '20-34', '20-57', '32-54', '34-57', '42-53'],
+      'Should have exactly these 6 channels');
   });
 
   test('Test Person B - Manifestor 5/1 (invented birth, checked against Swiss Ephemeris)', () => {
