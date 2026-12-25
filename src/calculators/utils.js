@@ -69,3 +69,11 @@ export function validateUtcOffset(timezone, label = 'timezone') {
   }
   return timezone;
 }
+
+/**
+ * Gene Keys labels are opt-in: only `true` (or the string "true", which some
+ * MCP clients send) turns them on. "false", 1 and other truthy values do not.
+ */
+export function isLabelsOptIn(value) {
+  return value === true || value === 'true';
+}

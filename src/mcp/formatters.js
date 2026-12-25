@@ -19,6 +19,7 @@ import {
   compareVedic
 } from '../calculators/compatibility/index.js';
 import { VALID_AYANAMSA_IDS } from '../calculators/ayanamsa.js';
+import { isLabelsOptIn } from '../calculators/utils.js';
 
 export const FRAME_SCHEMA_PROPERTIES = {
   frame: {
@@ -302,7 +303,7 @@ export function buildBondComparison(personA, personB, options = {}) {
   } = options;
 
   const level = validateDetailArg(detail);
-  const useLabels = Boolean(labels);
+  const useLabels = isLabelsOptIn(labels);
 
   const astroA = calculateAstrology(
     personA.birthDate, personA.birthHour, personA.timezone,
