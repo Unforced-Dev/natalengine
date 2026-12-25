@@ -14,6 +14,7 @@ import { ayanamsaOffset, resolveFrame } from '../src/calculators/ayanamsa.js';
 import calculateVedic, {
   calculateVimshottariDasha,
   calculateVimshottariSubPeriods,
+  getCurrentDasha,
   DASHA_ORDER
 } from '../src/calculators/vedic.js';
 import { calculateTimingWindows } from '../src/calculators/timing.js';
@@ -42,6 +43,17 @@ describe('N2: secondOrderArcsecPerCentury2 is in arcsec per century squared', ()
   test('3600"/cy² gives 1° after one century and 4° after two', () => {
     close(ayanamsaOffset(quadOnly, J2000 + 36525), 1, 1e-12, 'one century');
     close(ayanamsaOffset(quadOnly, J2000 - 2 * 36525), 4, 1e-12, 'two centuries back');
+  });
+
+  test('a coefficient that is not a finite number is rejected, and leaving it out is fine', () => {
+    for (const bad of ['invalid', '1.1', NaN, Infinity, true]) {
+      const def = { valueAtEpochDeg: 24, ratePerYearArcsec: 50, secondOrderArcsecPerCentury2: bad };
+      assert.throws(() => ayanamsaOffset(def, J2000 + 36525), { name: 'RangeError', message: /secondOrderArcsecPerCentury2/ }, String(bad));
+    }
+    for (const none of [undefined, null]) {
+      const def = { valueAtEpochDeg: 24, ratePerYearArcsec: 0, secondOrderArcsecPerCentury2: none };
+      assert.equal(ayanamsaOffset(def, J2000 + 36525), 24);
+    }
   });
 
   test('built-in Lahiri applies its own coefficient in the same units', () => {
@@ -145,6 +157,28 @@ describe('N4: chart and timing share one Vimshottari calculation', () => {
     }
   });
 
+  test('at every published transition the new period is active, and 1 ms earlier the old one is', () => {
+    const levels = ['mahadasha', 'antardasha', 'pratyantardasha'];
+    const births = [Date.UTC(2000, 0, 1), Date.UTC(1931, 4, 6, 3, 7) + 0.6, birthMs + 1 / 3];
+    for (const birth of births) {
+      const nak = { lord: 'Jupiter', degreeInNakshatra: 1.23456789 };
+      const { dashas } = calculateVimshottariDasha(nak, new Date(Math.round(birth)));
+      const at = (ms) => calculateVimshottariSubPeriods(nak, birth, ms);
+      const { transitions } = calculateVimshottariSubPeriods(nak, birth, birth, birth, birth + 60 * 365.25 * DAY);
+      assert.deepEqual(levels.filter(l => transitions.some(t => t.level === l)), levels);
+      for (const t of transitions) {
+        const ms = Date.parse(t.date);
+        const [before, after] = [at(ms - 1), at(ms)];
+        assert.equal(after[t.level].lord, t.toLord, `${t.level} at ${t.date}`);
+        assert.equal(after[t.level].startDate, t.date);
+        assert.equal(before[t.level].lord, t.fromLord, `${t.level} before ${t.date}`);
+        assert.equal(before[t.level].endDate, t.date);
+        assert.equal(getCurrentDasha(dashas, new Date(ms)).lord, after.mahadasha.lord, t.date);
+        assert.equal(getCurrentDasha(dashas, new Date(ms - 1)).lord, before.mahadasha.lord, t.date);
+      }
+    }
+  });
+
   test('calculateVedic starts the timeline at the birth instant in UT', () => {
     const chart = calculateVedic('1984-02-11', 15 + 10 / 60, 5.5);
     assert.equal(chart.dasha.dashas[0].startDate.toISOString(), '1984-02-11T09:40:00.000Z');
@@ -232,6 +266,16 @@ describe('N5: Gene Keys labels need a real true (or "true")', () => {
       });
     });
   }
+
+  test('compareGeneKeys without options applies the rule to the profile it is given', () => {
+    const gk = calculateGeneKeys(calculateHumanDesign('1984-02-11', 15.2, -7), { labels: true });
+    for (const [value, on] of [['false', false], [1, false], [false, false], [true, true], ['true', true]]) {
+      const profile = { ...gk, meta: { ...gk.meta, labels: value } };
+      const result = compareGeneKeys(profile, profile);
+      assert.equal(result.meta.labels, on, JSON.stringify(value));
+      assert.equal(HAS_LABELS.test(JSON.stringify(result)), on, JSON.stringify(value));
+    }
+  });
 
   test('the library functions apply the same rule', () => {
     const hd = calculateHumanDesign('1984-02-11', 15.2, -7);

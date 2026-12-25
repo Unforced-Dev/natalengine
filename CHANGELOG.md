@@ -7,10 +7,10 @@ Six fixes from an independent review of 1.8.2.
 ### Fixed
 
 - **Unknown ayanamsa ids**: inherited property names such as `'constructor'` passed the registry check and produced `NaN`. They now throw `RangeError` like any other unknown id.
-- **Quadratic precession term**: `secondOrderArcsecPerCentury2` was divided by 100 twice. 3600″/cy² now gives 1° after a century, not 0.01°. Built-in Lahiri had the same slip: it moves by up to 1.1″ for births from 1900 to 2100 (under 0.1″ in 2026).
+- **Quadratic precession term**: `secondOrderArcsecPerCentury2` was divided by 100 twice. 3600″/cy² now gives 1° after a century, not 0.01°. Built-in Lahiri had the same slip: it moves by up to 1.1″ for births from 1900 to 2100 (under 0.1″ in 2026). A coefficient that is not a finite number now throws `RangeError` instead of giving `NaN`.
 - **Open-ended transit arcs**: `calculateTimingWindows` reported its 365-day scan limit as a real entry or exit. See Changed.
-- **One dasha calculation**: `calculateVimshottariDasha` rounded the birth balance to whole months in the computer's own time zone, so `calculateVedic` and `calculateTimingWindows` could name different Mahadashas. Both now use 365.25-day years from the birth instant in UT.
-- **Gene Keys labels**: the string `"false"` turned labels on. Only `true` or `"true"` does now, in both MCP servers, `calculateGeneKeys`, `compareGeneKeys`, `calculateFullProfile` and `getCodonRing`.
+- **One dasha calculation**: `calculateVimshottariDasha` rounded the birth balance to whole months in the computer's own time zone, so `calculateVedic` and `calculateTimingWindows` could name different Mahadashas. Both now use 365.25-day years from the birth instant in UT, with boundaries on whole milliseconds, so they switch at exactly the published date.
+- **Gene Keys labels**: the string `"false"` turned labels on. Only `true` or `"true"` does now, in both MCP servers, `calculateGeneKeys`, `compareGeneKeys`, `calculateFullProfile` and `getCodonRing`. `compareGeneKeys` without a `labels` option applies the same rule to the profile's `meta.labels`.
 - **docs.html**: shows the default Gene Keys output and the `labels` option. Quick-start and Vedic examples match what the engine returns.
 
 ### Changed
