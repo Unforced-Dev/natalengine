@@ -23,7 +23,7 @@ const J2000_JD = 2451545.0;
  *   years = T * 100
  *   offsetDeg = valueAtEpochDeg
  *             + (ratePerYearArcsec / 3600) * years
- *             + ((secondOrderArcsecPerCentury2 || 0) / 3600 / 100) * T * T
+ *             + ((secondOrderArcsecPerCentury2 || 0) / 3600) * T * T
  */
 export const AYANAMSAS = {
   lahiri: {
@@ -55,21 +55,19 @@ export const AYANAMSAS = {
 
 export const VALID_AYANAMSA_IDS = Object.freeze(Object.keys(AYANAMSAS));
 
+/** Registry lookup by own id only, so inherited names such as 'constructor' stay unknown. */
+function builtinAyanamsa(id) {
+  return Object.hasOwn(AYANAMSAS, id) ? AYANAMSAS[id] : null;
+}
+
 /**
  * Calculate Lahiri (Chitrapaksha) Ayanamsa at a Julian Day (UT).
- *
- * Preserves the exact formula previously in vedic.js so all existing
- * Vedic calculations remain numerically identical.
  *
  * @param {number} jd - Julian Day number
  * @returns {number} Ayanamsa offset in degrees
  */
 export function calculateLahiriAyanamsa(jd) {
-  const T = (jd - J2000_JD) / 36525;
-  const years = T * 100;
-  const precessionPerYear = 50.291 / 3600;
-  const secondOrderTerm = 1.11161 / 3600 / 100;
-  return 23.856944 + (precessionPerYear * years) + (secondOrderTerm * T * T);
+  return evaluatePrecessedDefinition(AYANAMSAS.lahiri, jd);
 }
 
 /**
@@ -79,7 +77,7 @@ function evaluatePrecessedDefinition(def, jdUt) {
   const T = (jdUt - J2000_JD) / 36525;
   const years = T * 100;
   const linear = (def.ratePerYearArcsec / 3600) * years;
-  const quad = ((def.secondOrderArcsecPerCentury2 || 0) / 3600 / 100) * T * T;
+  const quad = ((def.secondOrderArcsecPerCentury2 || 0) / 3600) * T * T;
   return def.valueAtEpochDeg + linear + quad;
 }
 
@@ -104,7 +102,7 @@ export function ayanamsaOffset(ayanamsa, jdUt) {
   }
 
   if (typeof ayanamsa === 'string') {
-    const def = AYANAMSAS[ayanamsa];
+    const def = builtinAyanamsa(ayanamsa);
     if (!def) {
       throw new RangeError(
         `Unknown ayanamsa: "${ayanamsa}". Valid ids: ${VALID_AYANAMSA_IDS.join(', ')}`
@@ -112,9 +110,6 @@ export function ayanamsaOffset(ayanamsa, jdUt) {
     }
     if (!Number.isFinite(jdUt)) {
       throw new RangeError(`Invalid Julian Day for ayanamsa calculation: ${jdUt}`);
-    }
-    if (ayanamsa === 'lahiri') {
-      return calculateLahiriAyanamsa(jdUt);
     }
     return evaluatePrecessedDefinition(def, jdUt);
   }
@@ -272,7 +267,7 @@ export function frameOptionsFromMeta(metaFrame) {
   if (!metaFrame || metaFrame.zodiac !== 'sidereal') return { frame: 'tropical' };
   const { ayanamsa, definition } = metaFrame;
   if (typeof ayanamsa === 'number') return { frame: 'sidereal', ayanamsa };
-  const builtin = typeof ayanamsa === 'string' ? AYANAMSAS[ayanamsa] : null;
+  const builtin = typeof ayanamsa === 'string' ? builtinAyanamsa(ayanamsa) : null;
   // A custom object may carry a built-in id; trust the id only when the definition matches it.
   if (builtin && (!definition || (definition.valueAtEpochDeg === builtin.valueAtEpochDeg
     && definition.ratePerYearArcsec === builtin.ratePerYearArcsec
@@ -289,8 +284,8 @@ export function frameOptionsFromMeta(metaFrame) {
 }
 
 function sameAyanamsa(a, b) {
-  if (typeof a === 'string' && b && typeof b === 'object' && AYANAMSAS[a]) return sameAyanamsa(AYANAMSAS[a], b);
-  if (typeof b === 'string' && a && typeof a === 'object' && AYANAMSAS[b]) return sameAyanamsa(a, AYANAMSAS[b]);
+  if (typeof a === 'string' && b && typeof b === 'object' && builtinAyanamsa(a)) return sameAyanamsa(builtinAyanamsa(a), b);
+  if (typeof b === 'string' && a && typeof a === 'object' && builtinAyanamsa(b)) return sameAyanamsa(a, builtinAyanamsa(b));
   if (typeof a !== typeof b) return false;
   if (a && typeof a === 'object') {
     return a.valueAtEpochDeg === b.valueAtEpochDeg
