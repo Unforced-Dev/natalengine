@@ -75,10 +75,10 @@ Human Design chart with Type, Authority, Profile, Gates, and Channels.
 Gene Keys profile with all three sequences.
 
 **Parameters:**
-- `labels`: `true` adds shadow/gift/siddhi and codon ring names (default `false`)
 - `birth_date` (required): Date in YYYY-MM-DD format
 - `birth_time`: Time in HH:MM format
 - `timezone`: UTC offset
+- `labels`: `true` adds shadow/gift/siddhi and codon ring names (default `false`)
 
 ### `get_planetary_positions`
 Raw astronomical data for all planets.

@@ -88,22 +88,15 @@ describe('N3: a transit arc cut by the 365-day scan limit is open-ended', () => 
     assert.equal(new Set(wide.transitArcs.map(a => a.id)).size, wide.transitArcs.length);
   });
 
-  test('a peak that would be the scan limit itself is null', () => {
-    // Search invented births until an arc is still tightening when the scan stops.
+  test('an open arc with no exact hit has no peak, since it may tighten beyond the scan', () => {
     let found = 0;
     for (let y = 1970; y < 1990; y++) {
       const r = calculateTimingWindows(`${y}-04-09`, 7.25, 0, null, null, {
         targetDate: '2026-06-15', windowDaysBefore: 0, windowDaysAfter: 0, orb: 8, planets: ['neptune', 'pluto']
       });
       for (const a of r.transitArcs) {
-        if (a.peakDate === null) {
-          found++;
-          assert.equal(a.exactDates.length, 0);
-          assert.ok(a.startOpen || a.endOpen);
-        } else {
-          const off = Math.abs(Date.parse(a.peakDate) - Date.parse(r.meta.targetUtc));
-          assert.ok(Math.abs(off - 365 * DAY) > DAY / 24, `${a.id} peak is the scan limit`);
-        }
+        assert.equal(a.peakDate === null, (a.startOpen || a.endOpen) && a.exactDates.length === 0, a.id);
+        if (a.peakDate === null) found++;
       }
       formatTimingWindowsDetail({ ...r, transitArcs: r.transitArcs.filter(a => a.peakDate === null) }, 'compact');
     }

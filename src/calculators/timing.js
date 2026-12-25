@@ -12,8 +12,8 @@
  *    `currentOrbDeg`, `durationDays`, and `significance`. The scan stops 365
  *    days outside the window; an arc still in orb there is open-ended:
  *    `startDate` / `endDate` is null with `startOpen` / `endOpen` true, and
- *    `durationDays` is null. `peakDate` is null when the arc was still
- *    tightening at that limit (`orbDeg` is then the tightest orb seen).
+ *    `durationDays` is null. `exactDates` and `orbDeg` then cover only the
+ *    scanned part, and `peakDate` is null if no exact hit was found in it.
  * 2. Active Vimshottari Dasha (`dasha`): current Mahadasha, Antardasha, and
  *    Pratyantardasha on `targetDate` plus any transitions inside the window.
  * 3. Human Design Sky & Electromagnetic Transits (`hdTransits`): current sky
@@ -575,8 +575,8 @@ export function calculateTimingWindows(
               const minRes = hi > lo ? refineMinimum(absResidualAtMs, lo, hi, HALF_HOUR_MS) : { t: fullTimes[bestIdx], val: bestAbs };
               peakMs = minRes.t;
               minOrbDeg = Math.round(minRes.val * 1000) / 1000;
-              // Tightest at the scan limit: the real peak lies beyond it
-              peakFound = !((startOpen && peakMs - startMs < HOUR_MS) || (endOpen && endMs - peakMs < HOUR_MS));
+              // An open arc may tighten further beyond the scan, so its peak is unknown
+              peakFound = !startOpen && !endOpen;
             }
 
             arcParams.push({ startMs, endMs, startOpen, endOpen, exactTimestamps, peakMs, peakFound, minOrbDeg });
