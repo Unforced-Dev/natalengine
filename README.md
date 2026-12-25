@@ -283,6 +283,8 @@ const timing = calculateTimingWindows('1990-06-15', 14.5, -5, 40.7128, -74.006, 
 console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.convergence);
 ```
 
+The scan stops 365 days outside the window. An arc still in orb there is open-ended: `startDate` or `endDate` is `null`, `startOpen` or `endOpen` is `true`, and `durationDays` is `null`. `peakDate` is `null` if the arc was still tightening at that point.
+
 ### Available Tools
 
 | Tool | Description |

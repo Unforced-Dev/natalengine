@@ -9,7 +9,11 @@
  *    bodies to natal points — with sub-hour refined entry (`startDate`),
  *    exact peak(s) (`exactDates`, handling 1-hit and 3-hit retrograde passes),
  *    closest peak (`peakDate`), exit (`endDate`), `phase`, `activeOnTarget`,
- *    `currentOrbDeg`, `durationDays`, and `significance`.
+ *    `currentOrbDeg`, `durationDays`, and `significance`. The scan stops 365
+ *    days outside the window; an arc still in orb there is open-ended:
+ *    `startDate` / `endDate` is null with `startOpen` / `endOpen` true, and
+ *    `durationDays` is null. `peakDate` is null when the arc was still
+ *    tightening at that limit (`orbDeg` is then the tightest orb seen).
  * 2. Active Vimshottari Dasha (`dasha`): current Mahadasha, Antardasha, and
  *    Pratyantardasha on `targetDate` plus any transitions inside the window.
  * 3. Human Design Sky & Electromagnetic Transits (`hdTransits`): current sky
@@ -416,7 +420,10 @@ export function calculateTimingWindows(
             if (fExact >= 0) continue; // orb narrower than the exact-time tolerance
             const startMs = refineRoot(edge, t1, exactMs, Math.abs(r1) - orb, fExact, TEN_MIN_MS);
             const endMs = refineRoot(edge, exactMs, t2, fExact, Math.abs(r2) - orb, TEN_MIN_MS);
-            jumpArcs.push({ startMs, endMs, exactTimestamps: [exactMs], peakMs: exactMs, minOrbDeg: 0 });
+            jumpArcs.push({
+              startMs, endMs, startOpen: false, endOpen: false,
+              exactTimestamps: [exactMs], peakMs: exactMs, peakFound: true, minOrbDeg: 0
+            });
           }
 
           const arcParams = [...jumpArcs];
@@ -425,8 +432,9 @@ export function calculateTimingWindows(
             const arcTimes = [];
             const arcRes = [];
 
-            // Refine start time (entry into orb)
+            // Refine start time (entry into orb). startMs/endMs hold the scan limit when open.
             let startMs;
+            let startOpen = false;
             if (sIdx > 0 && Math.abs(residualAtIdx(sIdx - 1)) > orb) {
               const tOut = gridTimes[sIdx - 1];
               const tIn = gridTimes[sIdx];
@@ -460,7 +468,10 @@ export function calculateTimingWindows(
                 tCurr = tPrev;
                 rCurr = rPrev;
               }
-              if (!foundBoundary) startMs = tCurr;
+              if (!foundBoundary) {
+                startMs = tCurr;
+                startOpen = true;
+              }
               backSamples.reverse();
               for (const s of backSamples) {
                 arcTimes.push(s.t);
@@ -476,6 +487,7 @@ export function calculateTimingWindows(
 
             // Refine end time (exit from orb)
             let endMs;
+            let endOpen = false;
             if (eIdx < gridTimes.length - 1 && Math.abs(residualAtIdx(eIdx + 1)) > orb) {
               const tIn = gridTimes[eIdx];
               const tOut = gridTimes[eIdx + 1];
@@ -509,7 +521,10 @@ export function calculateTimingWindows(
                 tCurr = tNext;
                 rCurr = rNext;
               }
-              if (!foundBoundary) endMs = tCurr;
+              if (!foundBoundary) {
+                endMs = tCurr;
+                endOpen = true;
+              }
             }
 
             // Prepend exact start and append exact end to sample list for root detection
@@ -537,6 +552,7 @@ export function calculateTimingWindows(
             // Determine peakDate and tightest orb reached in the arc
             let peakMs;
             let minOrbDeg;
+            let peakFound = true;
             if (exactTimestamps.length > 0) {
               minOrbDeg = 0;
               // Closest exact date to targetDate
@@ -559,12 +575,14 @@ export function calculateTimingWindows(
               const minRes = hi > lo ? refineMinimum(absResidualAtMs, lo, hi, HALF_HOUR_MS) : { t: fullTimes[bestIdx], val: bestAbs };
               peakMs = minRes.t;
               minOrbDeg = Math.round(minRes.val * 1000) / 1000;
+              // Tightest at the scan limit: the real peak lies beyond it
+              peakFound = !((startOpen && peakMs - startMs < HOUR_MS) || (endOpen && endMs - peakMs < HOUR_MS));
             }
 
-            arcParams.push({ startMs, endMs, exactTimestamps, peakMs, minOrbDeg });
+            arcParams.push({ startMs, endMs, startOpen, endOpen, exactTimestamps, peakMs, peakFound, minOrbDeg });
           }
 
-          for (const { startMs, endMs, exactTimestamps, peakMs, minOrbDeg } of arcParams) {
+          for (const { startMs, endMs, startOpen, endOpen, exactTimestamps, peakMs, peakFound, minOrbDeg } of arcParams) {
             const currentOrbRaw = Math.abs(signedDiff(targetLonNow, targetEclLon));
             const currentOrbDeg = Math.round(currentOrbRaw * 1000) / 1000;
             const activeOnTarget = targetUtMs >= startMs && targetUtMs <= endMs && currentOrbRaw <= orb + 1e-4;
@@ -581,15 +599,17 @@ export function calculateTimingWindows(
               phase = orbSoon < currentOrbRaw ? 'approaching' : 'separating';
             }
 
-            const startDateIso = new Date(startMs).toISOString();
-            const endDateIso = new Date(endMs).toISOString();
+            const startDateIso = startOpen ? null : new Date(startMs).toISOString();
+            const endDateIso = endOpen ? null : new Date(endMs).toISOString();
             const exactDatesIso = exactTimestamps.map(t => new Date(t).toISOString());
-            const peakDateIso = new Date(peakMs).toISOString();
-            const durationDays = Math.round(((endMs - startMs) / DAY_MS) * 10) / 10;
+            const peakDateIso = peakFound ? new Date(peakMs).toISOString() : null;
+            const durationDays = startOpen || endOpen
+              ? null
+              : Math.round(((endMs - startMs) / DAY_MS) * 10) / 10;
             const significance = classifySignificance(transitPlanet, aspectDef, natalPt.name);
 
             const arc = {
-              id: `${transitPlanet}-${aspectDef.name}-${natalPt.name}-${startDateIso.slice(0, 10)}`,
+              id: `${transitPlanet}-${aspectDef.name}-${natalPt.name}-${startOpen ? 'open' : startDateIso.slice(0, 10)}`,
               transitPlanet,
               aspect: aspectDef.name,
               aspectSymbol: aspectDef.symbol,
@@ -597,6 +617,8 @@ export function calculateTimingWindows(
               orbDeg: minOrbDeg,
               startDate: startDateIso,
               endDate: endDateIso,
+              startOpen,
+              endOpen,
               exactDates: exactDatesIso,
               peakDate: peakDateIso,
               phase,
@@ -607,7 +629,7 @@ export function calculateTimingWindows(
             };
 
             if (natalCusps) {
-              // House of the transiting body at the arc's peak (not at targetDate, which may be months away)
+              // House of the transiting body at the arc's peak, or tightest point scanned (not at targetDate, which may be months away)
               arc.transitHouse = getHouseForLongitude(getFrameLonAt(transitPlanet, peakMs), natalCusps);
             }
 
