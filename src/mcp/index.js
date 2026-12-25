@@ -1222,7 +1222,7 @@ async function handleAnalyzeTeam(args) {
 const server = new Server(
   {
     name: "natalengine",
-    version: "1.8.2"
+    version: "1.8.3"
   },
   {
     capabilities: {
