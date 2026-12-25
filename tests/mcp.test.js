@@ -64,21 +64,21 @@ describe('MCP Server — src/mcp/index.js', () => {
         jsonrpc: '2.0', id: 3, method: 'tools/call',
         params: {
           name: 'calculate_astrology',
-          arguments: { birth_date: '1961-08-04', birth_time: '19:24', latitude: 21.3069, longitude: -157.8583, timezone: -10, house_system: 'placidus' }
+          arguments: { birth_date: '1984-02-11', birth_time: '13:30', latitude: 39.7, longitude: -105, timezone: -7, house_system: 'placidus' }
         }
       },
       {
         jsonrpc: '2.0', id: 4, method: 'tools/call',
         params: {
           name: 'calculate_astrology_transits',
-          arguments: { birth_date: '1961-08-04', birth_time: '19:24', latitude: 21.3069, longitude: -157.8583, timezone: -10, transit_date: '2026-08-04', include_sidereal: true }
+          arguments: { birth_date: '1984-02-11', birth_time: '13:30', latitude: 39.7, longitude: -105, timezone: -7, transit_date: '2026-02-11', include_sidereal: true }
         }
       },
       {
         jsonrpc: '2.0', id: 5, method: 'tools/call',
         params: {
           name: 'calculate_full_profile',
-          arguments: { birth_date: '1961-08-04', birth_time: '19:24', latitude: 21.3069, longitude: -157.8583, timezone: -10, house_system: 'whole-sign' }
+          arguments: { birth_date: '1984-02-11', birth_time: '13:30', latitude: 39.7, longitude: -105, timezone: -7, house_system: 'whole-sign' }
         }
       }
     ]);
@@ -96,17 +96,17 @@ describe('MCP Server — src/mcp/index.js', () => {
 
     const astro = JSON.parse(res.get(3).result.content[0].text);
     assert.equal(astro.houses.system, 'placidus');
-    assert.equal(astro.sun.house, 6);
+    assert.equal(astro.sun.house, 9);
 
     const transits = JSON.parse(res.get(4).result.content[0].text);
-    assert.equal(transits.transitDate, '2026-08-04');
+    assert.equal(transits.transitDate, '2026-02-11');
     assert.ok(transits.ayanamsa > 24);
     assert.ok(transits.aspects.some(a => a.transitPlanet === 'sun' && a.natalPlanet === 'sun' && a.aspect === 'conjunction'));
 
     const profile = JSON.parse(res.get(5).result.content[0].text);
-    assert.equal(profile.woven.summary.hdType, 'Projector');
-    assert.equal(profile.woven.summary.tropicalBigThree.rising, 'Aquarius');
-    assert.equal(profile.woven.planets.sun.tropical.house, 7);
+    assert.equal(profile.woven.summary.hdType, 'Generator');
+    assert.equal(profile.woven.summary.tropicalBigThree.rising, 'Cancer');
+    assert.equal(profile.woven.planets.sun.tropical.house, 8);
     assert.equal(profile.astrocartography.referenceFrame.zodiacInvariant, true);
   });
 });
@@ -120,7 +120,7 @@ describe('MCP Server — mcp-server/src/index.js', () => {
         jsonrpc: '2.0', id: 3, method: 'tools/call',
         params: {
           name: 'calculate_full_profile',
-          arguments: { birth_date: '1961-08-04', birth_time: '19:24', latitude: 21.3069, longitude: -157.8583, timezone: -10, systems: ['tropical', 'human_design'], house_system: 'placidus' }
+          arguments: { birth_date: '1984-02-11', birth_time: '13:30', latitude: 39.7, longitude: -105, timezone: -7, systems: ['tropical', 'human_design'], house_system: 'placidus' }
         }
       }
     ]);
@@ -132,7 +132,7 @@ describe('MCP Server — mcp-server/src/index.js', () => {
 
     const profile = JSON.parse(res.get(3).result.content[0].text);
     assert.equal(profile.tropical.houses.system, 'placidus');
-    assert.equal(profile.woven.summary.hdType, 'Projector');
+    assert.equal(profile.woven.summary.hdType, 'Generator');
   });
 });
 

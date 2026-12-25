@@ -56,6 +56,7 @@ import {
   formatTimingWindowsDetail,
   buildBondComparison
 } from './formatters.js';
+import { isLabelsOptIn } from '../calculators/utils.js';
 
 // Import geocoding
 import { parseLocation } from '../geocode.js';
@@ -216,7 +217,7 @@ const TOOLS = [
   },
   {
     name: "get_timing_windows",
-    description: "Calculate multi-day/multi-month Timing Cycles across three systems: refined astronomical transit arcs (entry, exact peak(s) including retrograde passes, exit, orb, phase), active Vimshottari Dasha (Mahadasha/Antardasha/Pratyantardasha + window transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
+    description: "Calculate multi-day/multi-month Timing Cycles across three systems: refined astronomical transit arcs (entry, exact peak(s) including retrograde passes, exit, orb, phase; an arc whose entry or exit lies more than 365 days outside the window has a null date and startOpen/endOpen true, and a null peak if no exact hit was scanned), active Vimshottari Dasha (Mahadasha/Antardasha/Pratyantardasha + window transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
     inputSchema: {
       type: "object",
       properties: {
@@ -772,7 +773,7 @@ async function handleCalculateNatalChart(args) {
   const birthHour = parseTime(args.birth_time);
   const loc = await resolveLocation(args);
   const frameOpts = extractFrameOptions(args);
-  const gkLabels = Boolean(args.labels ?? args.gene_keys_labels);
+  const gkLabels = isLabelsOptIn(args.labels ?? args.gene_keys_labels);
 
   const astrology = calculateAstrology(
     args.birth_date,
@@ -900,7 +901,7 @@ async function handleCalculateFullProfile(args) {
   const loc = await resolveLocation(args);
   const frameOpts = extractFrameOptions(args);
   const detail = validateDetailArg(args.detail);
-  const gkLabels = Boolean(args.gene_keys_labels ?? args.labels);
+  const gkLabels = isLabelsOptIn(args.gene_keys_labels ?? args.labels);
 
   const profile = calculateFullProfile(
     args.birth_date,
@@ -974,7 +975,7 @@ async function handleCalculateGeneKeys(args) {
   const birthHour = parseTime(args.birth_time);
   const timezone = args.timezone ?? 0;
   const frameOpts = extractFrameOptions(args);
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
 
   const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone, frameOpts);
   return calculateGeneKeys(humanDesign, { labels: gkLabels });
@@ -1011,7 +1012,7 @@ async function calculateAllCharts(personArgs, labels = false) {
   );
 
   const humanDesign = calculateHumanDesign(personArgs.birth_date, birthHour, loc.timezone);
-  const geneKeys = calculateGeneKeys(humanDesign, { labels: Boolean(labels) });
+  const geneKeys = calculateGeneKeys(humanDesign, { labels: isLabelsOptIn(labels) });
 
   return { astrology, humanDesign, geneKeys, name: personArgs.name };
 }
@@ -1021,7 +1022,7 @@ async function handleCompareBonds(args) {
   validatePersonInput(args.person_b, 'person_b');
   const frameOpts = extractFrameOptions(args);
   const detail = validateDetailArg(args.detail);
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
 
   const locA = await resolveLocation(args.person_a);
   const locB = await resolveLocation(args.person_b);
@@ -1055,7 +1056,7 @@ async function handleCompareCharts(args) {
   validatePersonInput(args.person_a, 'person_a');
   validatePersonInput(args.person_b, 'person_b');
   const systems = args.systems || ['astrology', 'humandesign', 'genekeys'];
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
 
   const personA = await calculateAllCharts(args.person_a, gkLabels);
   const personB = await calculateAllCharts(args.person_b, gkLabels);
@@ -1110,7 +1111,7 @@ async function handleCompareHumanDesign(args) {
 async function handleCompareGeneKeys(args) {
   validatePersonInput(args.person_a, 'person_a');
   validatePersonInput(args.person_b, 'person_b');
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
   const personA = await calculateAllCharts(args.person_a, gkLabels);
   const personB = await calculateAllCharts(args.person_b, gkLabels);
 
@@ -1221,7 +1222,7 @@ async function handleAnalyzeTeam(args) {
 const server = new Server(
   {
     name: "natalengine",
-    version: "1.8.2"
+    version: "1.8.3"
   },
   {
     capabilities: {

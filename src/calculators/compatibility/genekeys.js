@@ -12,6 +12,7 @@
  * unless explicitly opted in.
  */
 
+import { isLabelsOptIn } from '../utils.js';
 import {
   PROGRAMMING_PARTNERS,
   getCodonRing,
@@ -368,9 +369,10 @@ function generateSummary(sharedKeys, complementaryPairs, sharedCodonRings, activ
  * @returns {Object} Compatibility analysis
  */
 export function compareGeneKeys(profileA, profileB, options = {}) {
-  const labels = options?.labels !== undefined
-    ? Boolean(options.labels)
-    : Boolean(profileA?.meta?.labels ?? profileA?.activationSequence?.lifeWork?.shadow);
+  // Without the option, follow profileA; one with no meta.labels counts as labelled if it carries the words
+  const labels = isLabelsOptIn(options?.labels !== undefined
+    ? options.labels
+    : profileA?.meta?.labels ?? Boolean(profileA?.activationSequence?.lifeWork?.shadow));
 
   const sharedKeys = findSharedKeys(profileA, profileB, labels);
   const complementaryPairs = findComplementaryPairs(profileA, profileB, labels);

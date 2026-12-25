@@ -19,6 +19,7 @@ import {
   compareVedic
 } from '../calculators/compatibility/index.js';
 import { VALID_AYANAMSA_IDS } from '../calculators/ayanamsa.js';
+import { isLabelsOptIn } from '../calculators/utils.js';
 
 export const FRAME_SCHEMA_PROPERTIES = {
   frame: {
@@ -228,8 +229,8 @@ export function formatTimingWindowsDetail(timing, detail = 'standard') {
         activeOnTarget: a.activeOnTarget,
         orb: a.currentOrbDeg,
         sig: a.significance,
-        span: `${a.startDate.slice(0, 10)}..${a.endDate.slice(0, 10)}`,
-        peak: a.peakDate.slice(0, 10),
+        span: `${a.startDate?.slice(0, 10) ?? 'open'}..${a.endDate?.slice(0, 10) ?? 'open'}`,
+        peak: a.peakDate?.slice(0, 10) ?? null,
         hits: a.exactDates.length,
         ...(a.transitHouse != null ? { house: a.transitHouse } : {})
       })),
@@ -302,7 +303,7 @@ export function buildBondComparison(personA, personB, options = {}) {
   } = options;
 
   const level = validateDetailArg(detail);
-  const useLabels = Boolean(labels);
+  const useLabels = isLabelsOptIn(labels);
 
   const astroA = calculateAstrology(
     personA.birthDate, personA.birthHour, personA.timezone,

@@ -183,68 +183,79 @@ export const DASHA_YEARS = {
 // Order of Dasha lords (starting from Ketu)
 export const DASHA_ORDER = ['Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu', 'Jupiter', 'Saturn', 'Mercury'];
 
+const DAY_MS = 86400000;
+const DASHA_YEAR_MS = 365.25 * DAY_MS;
+const NAKSHATRA_SPAN = 360 / 27;
+/** Two 120-year cycles, so any date in a long life falls inside a listed period. */
+const MAHADASHA_COUNT = 18;
+
+/**
+ * The one Mahadasha calculation behind the chart timeline and the timing windows:
+ * continuous 365.25-day years in UT ms, independent of the host time zone.
+ *
+ * The birth period's full span starts before birth (`rawStartMs`); `startMs`
+ * is clamped to the birth instant. Boundaries are whole milliseconds, so a
+ * published date is exactly the instant the period changes.
+ */
+function buildMahadashas(moonNakshatra, birthUtMs) {
+  const startIdx = DASHA_ORDER.indexOf(moonNakshatra.lord);
+  const proportionElapsed = moonNakshatra.degreeInNakshatra / NAKSHATRA_SPAN;
+  let cursor = birthUtMs - proportionElapsed * DASHA_YEARS[moonNakshatra.lord] * DASHA_YEAR_MS;
+
+  const mahadashas = [];
+  for (let i = 0; i < MAHADASHA_COUNT; i++) {
+    const lord = DASHA_ORDER[(startIdx + i) % 9];
+    const fullDurationMs = DASHA_YEARS[lord] * DASHA_YEAR_MS;
+    mahadashas.push({
+      lord,
+      rawStartMs: Math.round(cursor),
+      startMs: i === 0 ? birthUtMs : Math.round(cursor),
+      endMs: Math.round(cursor + fullDurationMs)
+    });
+    cursor += fullDurationMs;
+  }
+  return mahadashas;
+}
+
+/**
+ * Split a period into its nine sub-periods, starting with its own lord.
+ * Boundaries are whole milliseconds; the first and last match the parent's.
+ */
+function subdividePeriod(lord, startMs, endMs) {
+  const startIdx = DASHA_ORDER.indexOf(lord);
+  const boundary = (years) => Math.round(startMs + (endMs - startMs) * (years / 120));
+  let years = 0;
+  return DASHA_ORDER.map((_, i) => {
+    const subLord = DASHA_ORDER[(startIdx + i) % 9];
+    const subStartMs = boundary(years);
+    years += DASHA_YEARS[subLord];
+    return { lord: subLord, startMs: subStartMs, endMs: boundary(years) };
+  });
+}
+
+/** The same Mahadashas as public chart periods (Date objects), both cycles. */
+function mahadashaPeriods(moonNakshatra, birthUtMs) {
+  return buildMahadashas(moonNakshatra, birthUtMs).map((m, i) => ({
+    lord: m.lord,
+    startDate: new Date(m.startMs),
+    endDate: new Date(m.endMs),
+    years: i === 0 ? (m.endMs - m.startMs) / DASHA_YEAR_MS : DASHA_YEARS[m.lord],
+    isPartial: i === 0
+  }));
+}
+
 /**
  * Calculate Vimshottari Maha Dasha periods
  * @param {Object} moonNakshatra - Moon's nakshatra info from getNakshatra()
- * @param {Date} birthDate - Date of birth
+ * @param {Date} birthDate - Birth instant
  * @returns {Object} Dasha information
  */
 export function calculateVimshottariDasha(moonNakshatra, birthDate) {
-  const birthLord = moonNakshatra.lord;
-
-  // Find starting position in dasha order
-  const startIndex = DASHA_ORDER.indexOf(birthLord);
-
-  // Calculate how much of the first dasha has already elapsed
-  // Based on Moon's position within the nakshatra
-  const nakshatraSpan = 360 / 27;
-  const proportionElapsed = moonNakshatra.degreeInNakshatra / nakshatraSpan;
-  const firstDashaYears = DASHA_YEARS[birthLord];
-  const yearsRemaining = firstDashaYears * (1 - proportionElapsed);
-
-  // Build dasha timeline
-  const dashas = [];
-  let currentDate = new Date(birthDate);
-
-  // First dasha (partial)
-  const firstDashaEnd = new Date(currentDate);
-  firstDashaEnd.setFullYear(firstDashaEnd.getFullYear() + Math.floor(yearsRemaining));
-  firstDashaEnd.setMonth(firstDashaEnd.getMonth() + Math.round((yearsRemaining % 1) * 12));
-
-  dashas.push({
-    lord: birthLord,
-    startDate: new Date(currentDate),
-    endDate: firstDashaEnd,
-    years: yearsRemaining,
-    isPartial: true
-  });
-
-  currentDate = new Date(firstDashaEnd);
-
-  // Subsequent full dashas (cycle through the order)
-  for (let i = 1; i < 9; i++) {
-    const lordIndex = (startIndex + i) % 9;
-    const lord = DASHA_ORDER[lordIndex];
-    const years = DASHA_YEARS[lord];
-
-    const endDate = new Date(currentDate);
-    endDate.setFullYear(endDate.getFullYear() + years);
-
-    dashas.push({
-      lord,
-      startDate: new Date(currentDate),
-      endDate,
-      years,
-      isPartial: false
-    });
-
-    currentDate = new Date(endDate);
-  }
-
+  const dashas = mahadashaPeriods(moonNakshatra, new Date(birthDate).getTime()).slice(0, 9);
   return {
-    birthLord,
-    proportionElapsed: proportionElapsed * 100, // Percentage
-    yearsRemaining: Math.round(yearsRemaining * 100) / 100,
+    birthLord: moonNakshatra.lord,
+    proportionElapsed: moonNakshatra.degreeInNakshatra / NAKSHATRA_SPAN * 100, // Percentage
+    yearsRemaining: Math.round(dashas[0].years * 100) / 100,
     dashas,
     totalCycleYears: 120
   };
@@ -254,7 +265,7 @@ export function calculateVimshottariDasha(moonNakshatra, birthDate) {
  * Find current dasha period for a given date
  * @param {Array} dashas - Dasha array from calculateVimshottariDasha
  * @param {Date} currentDate - Date to check
- * @returns {Object} Current maha dasha
+ * @returns {Object|null} Current maha dasha, or null outside the listed periods
  */
 export function getCurrentDasha(dashas, currentDate = new Date()) {
   for (const dasha of dashas) {
@@ -262,11 +273,8 @@ export function getCurrentDasha(dashas, currentDate = new Date()) {
       return dasha;
     }
   }
-  return dashas[dashas.length - 1]; // Return last if beyond range
+  return null;
 }
-
-const DAY_MS = 86400000;
-const DASHA_YEAR_MS = 365.25 * DAY_MS;
 
 /**
  * Calculate active Vimshottari Mahadasha, Antardasha (Bhukti), and Pratyantardasha
@@ -277,7 +285,7 @@ const DASHA_YEAR_MS = 365.25 * DAY_MS;
  * of the birth nakshatra so Antardasha/Pratyantardasha boundaries align accurately.
  *
  * @param {Object} moonNakshatra - Moon's nakshatra info from getNakshatra()
- * @param {number} birthUtMs - Birth instant in UT ms
+ * @param {number} birthUtMs - Birth instant in UT ms (fractions are dropped, as Date does)
  * @param {number} targetUtMs - Target instant in UT ms
  * @param {number} [windowStartMs=targetUtMs] - Transition scan window start (UT ms)
  * @param {number} [windowEndMs=targetUtMs] - Transition scan window end (UT ms)
@@ -290,30 +298,10 @@ export function calculateVimshottariSubPeriods(
   windowStartMs = targetUtMs,
   windowEndMs = targetUtMs
 ) {
-  const birthLord = moonNakshatra.lord;
-  const startIdx = DASHA_ORDER.indexOf(birthLord);
-  const nakshatraSpan = 360 / 27;
-  const proportionElapsed = moonNakshatra.degreeInNakshatra / nakshatraSpan;
-
-  // Build up to 2 full 120-year cycles so dates past 120y or early in life resolve cleanly
-  const firstFullDurationMs = DASHA_YEARS[birthLord] * DASHA_YEAR_MS;
-  let mahaCursor = birthUtMs - proportionElapsed * firstFullDurationMs;
-
-  const mahadashas = [];
-  for (let i = 0; i < 18; i++) {
-    const lord = DASHA_ORDER[(startIdx + i) % 9];
-    const fullDurationMs = DASHA_YEARS[lord] * DASHA_YEAR_MS;
-    const startMs = mahaCursor;
-    const endMs = mahaCursor + fullDurationMs;
-    mahadashas.push({
-      lord,
-      rawStartMs: startMs,
-      startMs: i === 0 ? birthUtMs : startMs,
-      endMs,
-      fullDurationMs
-    });
-    mahaCursor = endMs;
-  }
+  // Whole milliseconds, cut the way Date does, so numbers and Dates name the same instant
+  [birthUtMs, targetUtMs, windowStartMs, windowEndMs] =
+    [birthUtMs, targetUtMs, windowStartMs, windowEndMs].map(Math.trunc);
+  const mahadashas = buildMahadashas(moonNakshatra, birthUtMs);
 
   const formatPeriod = (lord, startMs, endMs) => ({
     lord,
@@ -352,20 +340,7 @@ export function calculateVimshottariSubPeriods(
     }
 
     // Antardashas within this Mahadasha
-    const mahaLordIdx = DASHA_ORDER.indexOf(maha.lord);
-    let antarCursor = maha.rawStartMs;
-    const antars = [];
-    for (let a = 0; a < 9; a++) {
-      const antarLord = DASHA_ORDER[(mahaLordIdx + a) % 9];
-      const antarDurMs = maha.fullDurationMs * (DASHA_YEARS[antarLord] / 120);
-      antars.push({
-        lord: antarLord,
-        startMs: antarCursor,
-        endMs: antarCursor + antarDurMs,
-        durationMs: antarDurMs
-      });
-      antarCursor += antarDurMs;
-    }
+    const antars = subdividePeriod(maha.lord, maha.rawStartMs, maha.endMs);
 
     for (let aIdx = 0; aIdx < antars.length; aIdx++) {
       const antar = antars[aIdx];
@@ -392,19 +367,7 @@ export function calculateVimshottariSubPeriods(
       }
 
       // Pratyantardashas within this Antardasha
-      const antarLordIdx = DASHA_ORDER.indexOf(antar.lord);
-      let pratCursor = antar.startMs;
-      const prats = [];
-      for (let p = 0; p < 9; p++) {
-        const pratLord = DASHA_ORDER[(antarLordIdx + p) % 9];
-        const pratDurMs = antar.durationMs * (DASHA_YEARS[pratLord] / 120);
-        prats.push({
-          lord: pratLord,
-          startMs: pratCursor,
-          endMs: pratCursor + pratDurMs
-        });
-        pratCursor += pratDurMs;
-      }
+      const prats = subdividePeriod(antar.lord, antar.startMs, antar.endMs);
 
       for (let pIdx = 0; pIdx < prats.length; pIdx++) {
         const prat = prats[pIdx];
@@ -522,8 +485,8 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
   }
 
   // Calculate Vimshottari Dasha based on Moon's nakshatra
-  const birthDateObj = new Date(year, month - 1, day, Math.floor(birthHour), (birthHour % 1) * 60);
-  const dasha = calculateVimshottariDasha(positions.moon.nakshatra, birthDateObj);
+  const birthUtMs = localToUtcMs(year, month, day, birthHour, timezone);
+  const dasha = calculateVimshottariDasha(positions.moon.nakshatra, new Date(birthUtMs));
 
   // Calculate whole sign houses (based on Ascendant sign)
   let houses = null;
@@ -553,8 +516,9 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
     }
   }
 
-  // Find current dasha
-  const currentDasha = getCurrentDasha(dasha.dashas);
+  // Current dasha: the nine listed periods can end before 120 years, so fall back to both cycles
+  const currentDasha = getCurrentDasha(dasha.dashas)
+    ?? getCurrentDasha(mahadashaPeriods(positions.moon.nakshatra, birthUtMs));
 
   return {
     positions,

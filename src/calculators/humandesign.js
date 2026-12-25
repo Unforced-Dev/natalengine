@@ -15,7 +15,7 @@
  */
 
 import { calculatePositionsAtUtc, localToUtcMs, findSolarArcInstant, getZodiacSign, formatDegree } from './astronomy.js';
-import { parseDateComponents } from './utils.js';
+import { parseDateComponents, isLabelsOptIn } from './utils.js';
 import { resolveFrame, toFrame } from './ayanamsa.js';
 import { getIncarnationCross } from '../data/incarnation-crosses.js';
 import { GENE_KEY_SPECTRUM, CODON_RING_LABELS, GENE_KEYS_LABELS_CREDIT } from '../data/gene-key-labels.js';
@@ -411,7 +411,7 @@ function getCodonRing(gate, { labels = false } = {}) {
     aminoAcid: ring.aminoAcid,
     gates: [...ring.gates]
   };
-  if (labels && CODON_RING_LABELS[ring.id]) {
+  if (isLabelsOptIn(labels) && CODON_RING_LABELS[ring.id]) {
     result.name = CODON_RING_LABELS[ring.id];
   }
   return result;
@@ -1042,7 +1042,7 @@ function determineAuthority(definedCenters, hasSacral) {
  * @param {boolean} [options.labels=false] - Opt into Shadow/Gift/Siddhi & Codon Ring name labels
  */
 export function calculateGeneKeys(humanDesignResult, options = {}) {
-  const labels = Boolean(options?.labels);
+  const labels = isLabelsOptIn(options?.labels);
   const { personality, design } = humanDesignResult.gates;
   const inheritedFrame = humanDesignResult.meta?.frame ?? {
     zodiac: 'tropical',

@@ -23,7 +23,7 @@ import calculateVedic, {
 import calculateAstroCartography, { getLocationReport } from './astrocartography.js';
 import { calculateBirthPositions, getZodiacSign, formatDegree } from './astronomy.js';
 import { resolveFrame, ayanamsaOffset } from './ayanamsa.js';
-import { parseDateComponents } from './utils.js';
+import { parseDateComponents, isLabelsOptIn } from './utils.js';
 
 export const PROFILE_SYSTEMS = [
   'human_design',
@@ -172,7 +172,7 @@ export function calculateFullProfile(
   const wantACG = requested.has('astrocartography');
 
   const frameOptions = { frame, ...(ayanamsa !== undefined ? { ayanamsa } : {}) };
-  const gkLabels = Boolean(geneKeysLabels);
+  const gkLabels = isLabelsOptIn(geneKeysLabels);
 
   // Validate frame/ayanamsa up front even if only sidereal/astrocartography are requested
   const { year, month, day } = parseDateComponents(birthDate);

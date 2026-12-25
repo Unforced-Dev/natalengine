@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.8.3] - 2026-12-24
+
+Six fixes from an independent review of 1.8.2.
+
+### Fixed
+
+- **Unknown ayanamsa ids**: inherited property names such as `'constructor'` passed the registry check and produced `NaN`. They now throw `RangeError` like any other unknown id.
+- **Quadratic precession term**: `secondOrderArcsecPerCentury2` was divided by 100 twice. 3600″/cy² now gives 1° after a century, not 0.01°. Built-in Lahiri had the same slip: it moves by up to 1.1″ for births from 1900 to 2100 (under 0.1″ in 2026). A coefficient that is not a finite number now throws `RangeError`; this includes numeric strings, which used to be converted.
+- **Open-ended transit arcs**: `calculateTimingWindows` reported its 365-day scan limit as a real entry or exit. See Changed.
+- **One dasha calculation**: `calculateVimshottariDasha` rounded the birth balance to whole months in the computer's own time zone, so `calculateVedic` and `calculateTimingWindows` could name different Mahadashas. Both now use 365.25-day years from the birth instant in UT, with boundaries on whole milliseconds, so they switch at exactly the published date.
+- **Gene Keys labels**: the string `"false"` turned labels on. Only `true` or `"true"` does now, in both MCP servers, `calculateGeneKeys`, `compareGeneKeys`, `calculateFullProfile` and `getCodonRing`. `compareGeneKeys` without a `labels` option applies the same rule to the profile's `meta.labels`.
+- **docs.html**: shows the default Gene Keys output and the `labels` option. Quick-start and Vedic examples match what the engine returns.
+
+### Changed
+
+- `transitArcs[]` gains `startOpen` and `endOpen`. When one is `true`, that side's `startDate` or `endDate` is `null`, `durationDays` is `null`, and an arc with no entry has `open` in place of the date in its `id`. `exactDates` and `orbDeg` then cover only the scanned part. If no exact hit was found in it, `peakDate` is `null`, `phase` is never `'peak'`, and `transitHouse` is the house on the target date (`null` if the arc is not active then). Compact MCP output writes `open` in `span`.
+- `calculateVedic().dasha`: period dates move by up to about 18 days (month rounding) plus the old time-zone error. `current` is `null` for a birth in the future, and stays right after the nine listed periods end. `getCurrentDasha` returns `null` outside the list it is given, not the last period.
+- Birth and transit instants are rounded to a whole millisecond, so a `utc` string may read `10:00:00.000Z` where it read `09:59:59.999Z`, and `julianDay` may differ in its last digits.
+- Truthy label values other than `true` and `"true"` (such as `1`) no longer turn labels on.
+
 ## [1.8.2] - 2026-12-21
 
 Astrocartography lines and crossings (`src/calculators/astrocartography.js`) now come straight from the line equations.

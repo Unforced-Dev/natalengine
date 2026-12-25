@@ -604,10 +604,11 @@ function renderVedic(data) {
   ` : '';
 
   // Dasha timeline
+  const birthZoneYear = (date) => new Date(date.getTime() + (data.meta.timezone ?? 0) * 3600000).getUTCFullYear();
   const dashaHtml = data.dasha.dashas.slice(0, 5).map((d, i) => {
-    const startYear = d.startDate.getFullYear();
-    const endYear = d.endDate.getFullYear();
-    const isCurrent = data.dasha.current && d.lord === data.dasha.current.lord;
+    const startYear = birthZoneYear(d.startDate);
+    const endYear = birthZoneYear(d.endDate);
+    const isCurrent = data.dasha.current?.startDate.getTime() === d.startDate.getTime();
     return `
       <div class="dasha-item ${isCurrent ? 'current' : ''}">
         <span class="dasha-lord">${d.lord}</span>

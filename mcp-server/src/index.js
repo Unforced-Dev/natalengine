@@ -22,7 +22,7 @@ import calculateTimingWindows from '../../src/calculators/timing.js';
 import calculateHumanDesign, { calculateGeneKeys } from '../../src/calculators/humandesign.js';
 import calculateFullProfile from '../../src/calculators/profile.js';
 import { calculateBirthPositions } from '../../src/calculators/astronomy.js';
-import { validateUtcOffset } from '../../src/calculators/utils.js';
+import { validateUtcOffset, isLabelsOptIn } from '../../src/calculators/utils.js';
 import {
   FRAME_SCHEMA_PROPERTIES,
   DETAIL_SCHEMA_PROPERTY,
@@ -170,7 +170,7 @@ const TOOLS = [
   },
   {
     name: "get_timing_windows",
-    description: "Calculate multi-day/multi-month Timing Cycles: refined transit arcs (entry, exact peak(s) including retrograde passes, exit, orb), active Vimshottari Dasha (Maha/Antar/Pratyantar + transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
+    description: "Calculate multi-day/multi-month Timing Cycles: refined transit arcs (entry, exact peak(s) including retrograde passes, exit, orb; an arc whose entry or exit lies more than 365 days outside the window has a null date and startOpen/endOpen true, and a null peak if no exact hit was scanned), active Vimshottari Dasha (Maha/Antar/Pratyantar + transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
     inputSchema: {
       type: "object",
       properties: {
@@ -344,7 +344,7 @@ async function handleCalculateStarchart(args) {
   const birthHour = parseTime(args.birth_time);
   const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
   const frameOpts = extractFrameOptions(args);
-  const gkLabels = Boolean(args.labels ?? args.gene_keys_labels);
+  const gkLabels = isLabelsOptIn(args.labels ?? args.gene_keys_labels);
 
   const astrology = calculateAstrology(
     args.birth_date,
@@ -447,7 +447,7 @@ async function handleCalculateFullProfile(args) {
   const timezone = validateUtcOffset(args.timezone ?? estimateTimezone(args.longitude));
   const frameOpts = extractFrameOptions(args);
   const detail = validateDetailArg(args.detail);
-  const gkLabels = Boolean(args.gene_keys_labels ?? args.labels);
+  const gkLabels = isLabelsOptIn(args.gene_keys_labels ?? args.labels);
 
   const profile = calculateFullProfile(
     args.birth_date,
@@ -494,7 +494,7 @@ async function handleGetTimingWindows(args) {
 async function handleCompareBonds(args) {
   const frameOpts = extractFrameOptions(args);
   const detail = validateDetailArg(args.detail);
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
 
   const toPerson = (p) => ({
     name: p.name,
@@ -525,7 +525,7 @@ async function handleCalculateGeneKeys(args) {
   const birthHour = parseTime(args.birth_time);
   const timezone = validateUtcOffset(args.timezone ?? 0);
   const frameOpts = extractFrameOptions(args);
-  const gkLabels = Boolean(args.labels);
+  const gkLabels = isLabelsOptIn(args.labels);
 
   const humanDesign = calculateHumanDesign(args.birth_date, birthHour, timezone, frameOpts);
   return calculateGeneKeys(humanDesign, { labels: gkLabels });
@@ -551,7 +551,7 @@ async function handleGetPlanetaryPositions(args) {
 const server = new Server(
   {
     name: "starchart",
-    version: "1.8.2"
+    version: "1.8.3"
   },
   {
     capabilities: {
