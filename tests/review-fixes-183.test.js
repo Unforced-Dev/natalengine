@@ -162,9 +162,11 @@ describe('N4: chart and timing share one Vimshottari calculation', () => {
     const births = [Date.UTC(2000, 0, 1), Date.UTC(1931, 4, 6, 3, 7) + 0.6, birthMs + 1 / 3];
     for (const birth of births) {
       const nak = { lord: 'Jupiter', degreeInNakshatra: 1.23456789 };
-      const { dashas } = calculateVimshottariDasha(nak, new Date(Math.round(birth)));
+      const { dashas } = calculateVimshottariDasha(nak, new Date(birth));
       const at = (ms) => calculateVimshottariSubPeriods(nak, birth, ms);
       const { transitions } = calculateVimshottariSubPeriods(nak, birth, birth, birth, birth + 60 * 365.25 * DAY);
+      assert.equal(at(birth).mahadasha?.startDate, dashas[0].startDate.toISOString(), 'active at the birth instant');
+      assert.equal(at(birth).mahadasha.endDate, dashas[0].endDate.toISOString());
       assert.deepEqual(levels.filter(l => transitions.some(t => t.level === l)), levels);
       for (const t of transitions) {
         const ms = Date.parse(t.date);

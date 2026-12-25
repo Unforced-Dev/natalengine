@@ -209,7 +209,7 @@ function buildMahadashas(moonNakshatra, birthUtMs) {
     mahadashas.push({
       lord,
       rawStartMs: Math.round(cursor),
-      startMs: Math.round(i === 0 ? birthUtMs : cursor),
+      startMs: i === 0 ? birthUtMs : Math.round(cursor),
       endMs: Math.round(cursor + fullDurationMs)
     });
     cursor += fullDurationMs;
@@ -298,7 +298,9 @@ export function calculateVimshottariSubPeriods(
   windowStartMs = targetUtMs,
   windowEndMs = targetUtMs
 ) {
-  birthUtMs = Math.round(birthUtMs);
+  // Whole milliseconds, cut the way Date does, so numbers and Dates name the same instant
+  [birthUtMs, targetUtMs, windowStartMs, windowEndMs] =
+    [birthUtMs, targetUtMs, windowStartMs, windowEndMs].map(Math.trunc);
   const mahadashas = buildMahadashas(moonNakshatra, birthUtMs);
 
   const formatPeriod = (lord, startMs, endMs) => ({
