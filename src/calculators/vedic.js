@@ -194,7 +194,8 @@ const MAHADASHA_COUNT = 18;
  * continuous 365.25-day years in UT ms, independent of the host time zone.
  *
  * The birth period's full span starts before birth (`rawStartMs`); `startMs`
- * is clamped to the birth instant.
+ * is clamped to the birth instant. Boundaries are whole milliseconds, so a
+ * published date is exactly the instant the period changes.
  */
 function buildMahadashas(moonNakshatra, birthUtMs) {
   const startIdx = DASHA_ORDER.indexOf(moonNakshatra.lord);
@@ -207,14 +208,29 @@ function buildMahadashas(moonNakshatra, birthUtMs) {
     const fullDurationMs = DASHA_YEARS[lord] * DASHA_YEAR_MS;
     mahadashas.push({
       lord,
-      rawStartMs: cursor,
-      startMs: i === 0 ? birthUtMs : cursor,
-      endMs: cursor + fullDurationMs,
-      fullDurationMs
+      rawStartMs: Math.round(cursor),
+      startMs: Math.round(i === 0 ? birthUtMs : cursor),
+      endMs: Math.round(cursor + fullDurationMs)
     });
     cursor += fullDurationMs;
   }
   return mahadashas;
+}
+
+/**
+ * Split a period into its nine sub-periods, starting with its own lord.
+ * Boundaries are whole milliseconds; the first and last match the parent's.
+ */
+function subdividePeriod(lord, startMs, endMs) {
+  const startIdx = DASHA_ORDER.indexOf(lord);
+  const boundary = (years) => Math.round(startMs + (endMs - startMs) * (years / 120));
+  let years = 0;
+  return DASHA_ORDER.map((_, i) => {
+    const subLord = DASHA_ORDER[(startIdx + i) % 9];
+    const subStartMs = boundary(years);
+    years += DASHA_YEARS[subLord];
+    return { lord: subLord, startMs: subStartMs, endMs: boundary(years) };
+  });
 }
 
 /** The same Mahadashas as public chart periods (Date objects), both cycles. */
@@ -282,6 +298,7 @@ export function calculateVimshottariSubPeriods(
   windowStartMs = targetUtMs,
   windowEndMs = targetUtMs
 ) {
+  birthUtMs = Math.round(birthUtMs);
   const mahadashas = buildMahadashas(moonNakshatra, birthUtMs);
 
   const formatPeriod = (lord, startMs, endMs) => ({
@@ -321,20 +338,7 @@ export function calculateVimshottariSubPeriods(
     }
 
     // Antardashas within this Mahadasha
-    const mahaLordIdx = DASHA_ORDER.indexOf(maha.lord);
-    let antarCursor = maha.rawStartMs;
-    const antars = [];
-    for (let a = 0; a < 9; a++) {
-      const antarLord = DASHA_ORDER[(mahaLordIdx + a) % 9];
-      const antarDurMs = maha.fullDurationMs * (DASHA_YEARS[antarLord] / 120);
-      antars.push({
-        lord: antarLord,
-        startMs: antarCursor,
-        endMs: antarCursor + antarDurMs,
-        durationMs: antarDurMs
-      });
-      antarCursor += antarDurMs;
-    }
+    const antars = subdividePeriod(maha.lord, maha.rawStartMs, maha.endMs);
 
     for (let aIdx = 0; aIdx < antars.length; aIdx++) {
       const antar = antars[aIdx];
@@ -361,19 +365,7 @@ export function calculateVimshottariSubPeriods(
       }
 
       // Pratyantardashas within this Antardasha
-      const antarLordIdx = DASHA_ORDER.indexOf(antar.lord);
-      let pratCursor = antar.startMs;
-      const prats = [];
-      for (let p = 0; p < 9; p++) {
-        const pratLord = DASHA_ORDER[(antarLordIdx + p) % 9];
-        const pratDurMs = antar.durationMs * (DASHA_YEARS[pratLord] / 120);
-        prats.push({
-          lord: pratLord,
-          startMs: pratCursor,
-          endMs: pratCursor + pratDurMs
-        });
-        pratCursor += pratDurMs;
-      }
+      const prats = subdividePeriod(antar.lord, antar.startMs, antar.endMs);
 
       for (let pIdx = 0; pIdx < prats.length; pIdx++) {
         const prat = prats[pIdx];
@@ -491,7 +483,7 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
   }
 
   // Calculate Vimshottari Dasha based on Moon's nakshatra
-  const birthUtMs = localToUtcMs(year, month, day, birthHour, timezone);
+  const birthUtMs = Math.round(localToUtcMs(year, month, day, birthHour, timezone));
   const dasha = calculateVimshottariDasha(positions.moon.nakshatra, new Date(birthUtMs));
 
   // Calculate whole sign houses (based on Ascendant sign)
