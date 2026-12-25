@@ -17,6 +17,7 @@ Six fixes from an independent review of 1.8.2.
 
 - `transitArcs[]` gains `startOpen` and `endOpen`. When one is `true`, that side's `startDate` or `endDate` is `null`, `durationDays` is `null`, and an arc with no entry has `open` in place of the date in its `id`. `exactDates` and `orbDeg` then cover only the scanned part. If no exact hit was found in it, `peakDate` is `null`, `phase` is never `'peak'`, and `transitHouse` is the house on the target date (`null` if the arc is not active then). Compact MCP output writes `open` in `span`.
 - `calculateVedic().dasha`: period dates move by up to about 18 days (month rounding) plus the old time-zone error. `current` is `null` for a birth in the future, and stays right after the nine listed periods end. `getCurrentDasha` returns `null` outside the list it is given, not the last period.
+- Birth and transit instants are rounded to a whole millisecond, so a `utc` string may read `10:00:00.000Z` where it read `09:59:59.999Z`, and `julianDay` may differ in its last digits.
 - Truthy label values other than `true` and `"true"` (such as `1`) no longer turn labels on.
 
 ## [1.8.2] - 2026-12-21

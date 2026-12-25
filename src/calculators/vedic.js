@@ -285,7 +285,7 @@ export function getCurrentDasha(dashas, currentDate = new Date()) {
  * of the birth nakshatra so Antardasha/Pratyantardasha boundaries align accurately.
  *
  * @param {Object} moonNakshatra - Moon's nakshatra info from getNakshatra()
- * @param {number} birthUtMs - Birth instant in UT ms
+ * @param {number} birthUtMs - Birth instant in UT ms (fractions are dropped, as Date does)
  * @param {number} targetUtMs - Target instant in UT ms
  * @param {number} [windowStartMs=targetUtMs] - Transition scan window start (UT ms)
  * @param {number} [windowEndMs=targetUtMs] - Transition scan window end (UT ms)
