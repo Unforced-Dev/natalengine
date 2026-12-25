@@ -125,6 +125,9 @@ export function ayanamsaOffset(ayanamsa, jdUt) {
     if (typeof ayanamsa.ratePerYearArcsec !== 'number' || !Number.isFinite(ayanamsa.ratePerYearArcsec)) {
       throw new RangeError('Custom ayanamsa object requires a finite numeric ratePerYearArcsec');
     }
+    if (ayanamsa.secondOrderArcsecPerCentury2 != null && !Number.isFinite(ayanamsa.secondOrderArcsecPerCentury2)) {
+      throw new RangeError('Custom ayanamsa secondOrderArcsecPerCentury2 must be a finite number when given');
+    }
     if (!Number.isFinite(jdUt)) {
       throw new RangeError(`Invalid Julian Day for ayanamsa calculation: ${jdUt}`);
     }
