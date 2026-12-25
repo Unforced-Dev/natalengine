@@ -301,7 +301,7 @@ export function calculateTimingWindows(
   }
 
   const { year, month, day } = parseDateComponents(birthDate);
-  const birthUtMs = Math.round(localToUtcMs(year, month, day, birthHour, timezone)); // as calculateVedic does
+  const birthUtMs = localToUtcMs(year, month, day, birthHour, timezone);
   const { utMs: targetUtMs, dateStr: targetDateStr } = resolveTargetDate(targetDate);
 
   const windowStartMs = targetUtMs - windowDaysBefore * DAY_MS;

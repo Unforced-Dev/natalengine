@@ -485,7 +485,7 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
   }
 
   // Calculate Vimshottari Dasha based on Moon's nakshatra
-  const birthUtMs = Math.round(localToUtcMs(year, month, day, birthHour, timezone));
+  const birthUtMs = localToUtcMs(year, month, day, birthHour, timezone);
   const dasha = calculateVimshottariDasha(positions.moon.nakshatra, new Date(birthUtMs));
 
   // Calculate whole sign houses (based on Ascendant sign)

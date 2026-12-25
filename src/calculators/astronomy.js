@@ -231,13 +231,14 @@ export function calculateBirthPositions(year, month, day, hour = 12, timezone = 
 /**
  * Local wall time at a fixed UTC offset → UT instant in milliseconds.
  * Day/month overflow is normalized; the hour is added in milliseconds so
- * seconds are kept. Independent of the host time zone.
+ * seconds are kept. Rounded to a whole millisecond, as Date stores it, so every
+ * caller works from the same instant. Independent of the host time zone.
  */
 export function localToUtcMs(year, month, day, hour = 0, timezone = 0) {
   const tz = validateUtcOffset(timezone);
   const midnight = new Date(0);
   midnight.setUTCFullYear(year, month - 1, day);
-  return midnight.getTime() + (hour - tz) * 3600000;
+  return Math.round(midnight.getTime() + (hour - tz) * 3600000);
 }
 
 const DAY_MS = 86400000;

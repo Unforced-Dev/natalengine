@@ -18,6 +18,7 @@ import calculateVedic, {
   DASHA_ORDER
 } from '../src/calculators/vedic.js';
 import { calculateTimingWindows } from '../src/calculators/timing.js';
+import { localToUtcMs } from '../src/calculators/astronomy.js';
 import { formatTimingWindowsDetail, buildBondComparison } from '../src/mcp/formatters.js';
 import calculateHumanDesign, { calculateGeneKeys } from '../src/calculators/humandesign.js';
 import { compareGeneKeys } from '../src/calculators/compatibility/index.js';
@@ -185,6 +186,29 @@ describe('N4: chart and timing share one Vimshottari calculation', () => {
     const chart = calculateVedic('1984-02-11', 15 + 10 / 60, 5.5);
     assert.equal(chart.dasha.dashas[0].startDate.toISOString(), '1984-02-11T09:40:00.000Z');
     assert.ok(chart.dasha.dashas.includes(chart.dasha.current), 'current is one of the listed periods');
+  });
+
+  test('chart, timing and sub-periods publish the same dates for a birth off the whole millisecond', () => {
+    const hour = 23.9082377;
+    const listed = calculateVedic('1984-02-11', hour, 0);
+    const second = listed.dasha.dashas[1];
+    const dates = (p) => [p.lord, new Date(p.startDate).toISOString(), new Date(p.endDate).toISOString()];
+    const targetDate = new Date(second.startDate);
+    const timing = calculateTimingWindows('1984-02-11', hour, 0, null, null, {
+      targetDate, windowDaysBefore: 0, windowDaysAfter: 0, planets: []
+    });
+    const sub = calculateVimshottariSubPeriods(
+      listed.positions.moon.nakshatra, localToUtcMs(1984, 2, 11, hour, 0), targetDate.getTime());
+    assert.deepEqual(dates(timing.dasha.mahadasha), dates(second));
+    assert.deepEqual(dates(sub.mahadasha), dates(second));
+  });
+
+  test('a target string naming the birth instant falls in the birth period', () => {
+    const r = calculateTimingWindows('1970-01-01', 61 / 3600, 0, null, null, {
+      targetDate: '1970-01-01T00:01:01Z', windowDaysBefore: 0, windowDaysAfter: 0, planets: []
+    });
+    assert.equal(r.meta.targetUtc, '1970-01-01T00:01:01.000Z');
+    assert.equal(r.dasha.mahadasha?.startDate, '1970-01-01T00:01:01.000Z');
   });
 
   test('dasha.current matches timing past the first nine periods and before birth', (t) => {
