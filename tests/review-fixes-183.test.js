@@ -99,7 +99,7 @@ describe('N3: a transit arc cut by the 365-day scan limit is open-ended', () => 
         if (a.peakDate !== null) continue;
         found++;
         assert.notEqual(a.phase, 'peak', a.id);
-        assert.equal(a.transitHouse, null, a.id);
+        assert.equal(a.transitHouse === null, !a.activeOnTarget, a.id);
       }
       formatTimingWindowsDetail({ ...r, transitArcs: r.transitArcs.filter(a => a.peakDate === null) }, 'compact');
     }
@@ -179,6 +179,7 @@ function mcpCalls(script, calls) {
     let buffer = '';
     const timer = setTimeout(() => { child.kill(); reject(new Error(`${script} timed out`)); }, 120000);
     child.on('error', reject);
+    child.stdin.on('error', () => {}); // a dead server is reported by 'exit'
     child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`${script} exited early (${code})`)); });
     child.stdout.on('data', (chunk) => {
       buffer += chunk;

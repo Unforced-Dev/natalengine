@@ -283,7 +283,7 @@ const timing = calculateTimingWindows('1990-06-15', 14.5, -5, 40.7128, -74.006, 
 console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.convergence);
 ```
 
-The scan stops 365 days outside the window. An arc still in orb there is open-ended: `startDate` or `endDate` is `null`, `startOpen` or `endOpen` is `true`, and `durationDays` is `null`. `exactDates` and `orbDeg` then cover only the scanned part, and `peakDate` and `transitHouse` are `null` if no exact hit was found in it.
+The scan stops 365 days outside the window. An arc still in orb there is open-ended: `startDate` or `endDate` is `null`, `startOpen` or `endOpen` is `true`, and `durationDays` is `null`. `exactDates` and `orbDeg` then cover only the scanned part. If no exact hit was found in it, `peakDate` is `null`, `phase` is never `'peak'`, and `transitHouse` is the house on the target date (`null` if the arc is not active then).
 
 ### Available Tools
 

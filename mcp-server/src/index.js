@@ -170,7 +170,7 @@ const TOOLS = [
   },
   {
     name: "get_timing_windows",
-    description: "Calculate multi-day/multi-month Timing Cycles: refined transit arcs (entry, exact peak(s) including retrograde passes, exit, orb; an arc whose entry or exit lies more than 365 days outside the window has a null date and startOpen/endOpen true), active Vimshottari Dasha (Maha/Antar/Pratyantar + transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
+    description: "Calculate multi-day/multi-month Timing Cycles: refined transit arcs (entry, exact peak(s) including retrograde passes, exit, orb; an arc whose entry or exit lies more than 365 days outside the window has a null date and startOpen/endOpen true, and a null peak if no exact hit was scanned), active Vimshottari Dasha (Maha/Antar/Pratyantar + transitions), Human Design sky & electromagnetic transit channels, and cross-system convergence. Supports detail: 'compact' | 'standard' | 'full'.",
     inputSchema: {
       type: "object",
       properties: {

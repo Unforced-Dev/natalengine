@@ -13,7 +13,9 @@
  *    days outside the window; an arc still in orb there is open-ended:
  *    `startDate` / `endDate` is null with `startOpen` / `endOpen` true, and
  *    `durationDays` is null. `exactDates` and `orbDeg` then cover only the
- *    scanned part, and `peakDate` is null if no exact hit was found in it.
+ *    scanned part. If no exact hit was found in it, `peakDate` is null, `phase`
+ *    is never 'peak', and `transitHouse` is the house on targetDate (null if
+ *    the arc is not active then).
  * 2. Active Vimshottari Dasha (`dasha`): current Mahadasha, Antardasha, and
  *    Pratyantardasha on `targetDate` plus any transitions inside the window.
  * 3. Human Design Sky & Electromagnetic Transits (`hdTransits`): current sky
@@ -629,10 +631,11 @@ export function calculateTimingWindows(
             };
 
             if (natalCusps) {
-              // House of the transiting body at the arc's peak, null when the peak is unknown (not at targetDate, which may be months away)
+              // House of the transiting body at the arc's peak (targetDate may be months away).
+              // Peak unknown: the house on targetDate if the arc is active then, else null.
               arc.transitHouse = peakFound
                 ? getHouseForLongitude(getFrameLonAt(transitPlanet, peakMs), natalCusps)
-                : null;
+                : activeOnTarget ? getHouseForLongitude(targetLonNow, natalCusps) : null;
             }
 
             transitArcs.push(arc);
