@@ -200,7 +200,7 @@ function mcpCalls(script, calls) {
 }
 
 describe('N5: Gene Keys labels need a real true (or "true")', () => {
-  const HAS_LABELS = /"(shadow|gift|siddhi|spectrum|prime_gifts|labelsCredit|labels_credit)"/;
+  const HAS_LABELS = /"(gift|siddhi|spectrum|prime_gifts|labelsCredit|labels_credit)"/; // not "shadow": zodiac signs have one
   const born = { birth_date: '1984-02-11', birth_time: '15:10', latitude: 39.7, longitude: -105, timezone: -7 };
   const born2 = { ...born, birth_date: '1986-09-03' };
   const pair = { person_a: born, person_b: born2 };
