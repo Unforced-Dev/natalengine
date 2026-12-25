@@ -522,8 +522,9 @@ export function calculateVedic(birthDate, birthHour = 12, timezone = 0, latitude
     }
   }
 
-  // Current dasha: search both cycles, since the nine listed periods can end before 120 years
-  const currentDasha = getCurrentDasha(mahadashaPeriods(positions.moon.nakshatra, birthUtMs));
+  // Current dasha: the nine listed periods can end before 120 years, so fall back to both cycles
+  const currentDasha = getCurrentDasha(dasha.dashas)
+    ?? getCurrentDasha(mahadashaPeriods(positions.moon.nakshatra, birthUtMs));
 
   return {
     positions,

@@ -591,7 +591,7 @@ export function calculateTimingWindows(
             let phase;
             if (!activeOnTarget) {
               phase = startMs > targetUtMs ? 'upcoming' : 'recent';
-            } else if (currentOrbRaw <= Math.min(0.25, orb * 0.2)) {
+            } else if (peakFound && currentOrbRaw <= Math.min(0.25, orb * 0.2)) {
               phase = 'peak';
             } else {
               // Check if orb is shrinking on targetDate toward peak
@@ -629,8 +629,10 @@ export function calculateTimingWindows(
             };
 
             if (natalCusps) {
-              // House of the transiting body at the arc's peak, or tightest point scanned (not at targetDate, which may be months away)
-              arc.transitHouse = getHouseForLongitude(getFrameLonAt(transitPlanet, peakMs), natalCusps);
+              // House of the transiting body at the arc's peak, null when the peak is unknown (not at targetDate, which may be months away)
+              arc.transitHouse = peakFound
+                ? getHouseForLongitude(getFrameLonAt(transitPlanet, peakMs), natalCusps)
+                : null;
             }
 
             transitArcs.push(arc);

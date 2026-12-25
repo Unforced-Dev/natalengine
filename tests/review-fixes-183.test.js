@@ -91,12 +91,15 @@ describe('N3: a transit arc cut by the 365-day scan limit is open-ended', () => 
   test('an open arc with no exact hit has no peak, since it may tighten beyond the scan', () => {
     let found = 0;
     for (let y = 1970; y < 1990; y++) {
-      const r = calculateTimingWindows(`${y}-04-09`, 7.25, 0, null, null, {
+      const r = calculateTimingWindows(`${y}-04-09`, 7.25, 0, 51.5, -0.12, {
         targetDate: '2026-06-15', windowDaysBefore: 0, windowDaysAfter: 0, orb: 8, planets: ['neptune', 'pluto']
       });
       for (const a of r.transitArcs) {
         assert.equal(a.peakDate === null, (a.startOpen || a.endOpen) && a.exactDates.length === 0, a.id);
-        if (a.peakDate === null) found++;
+        if (a.peakDate !== null) continue;
+        found++;
+        assert.notEqual(a.phase, 'peak', a.id);
+        assert.equal(a.transitHouse, null, a.id);
       }
       formatTimingWindowsDetail({ ...r, transitArcs: r.transitArcs.filter(a => a.peakDate === null) }, 'compact');
     }
@@ -145,6 +148,7 @@ describe('N4: chart and timing share one Vimshottari calculation', () => {
   test('calculateVedic starts the timeline at the birth instant in UT', () => {
     const chart = calculateVedic('1984-02-11', 15 + 10 / 60, 5.5);
     assert.equal(chart.dasha.dashas[0].startDate.toISOString(), '1984-02-11T09:40:00.000Z');
+    assert.ok(chart.dasha.dashas.includes(chart.dasha.current), 'current is one of the listed periods');
   });
 
   test('dasha.current matches timing past the first nine periods and before birth', (t) => {
@@ -175,6 +179,7 @@ function mcpCalls(script, calls) {
     let buffer = '';
     const timer = setTimeout(() => { child.kill(); reject(new Error(`${script} timed out`)); }, 120000);
     child.on('error', reject);
+    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`${script} exited early (${code})`)); });
     child.stdout.on('data', (chunk) => {
       buffer += chunk;
       let nl;
