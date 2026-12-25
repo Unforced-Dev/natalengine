@@ -607,7 +607,7 @@ function renderVedic(data) {
   const dashaHtml = data.dasha.dashas.slice(0, 5).map((d, i) => {
     const startYear = d.startDate.getFullYear();
     const endYear = d.endDate.getFullYear();
-    const isCurrent = data.dasha.current && d.lord === data.dasha.current.lord;
+    const isCurrent = data.dasha.current?.startDate.getTime() === d.startDate.getTime();
     return `
       <div class="dasha-item ${isCurrent ? 'current' : ''}">
         <span class="dasha-lord">${d.lord}</span>
