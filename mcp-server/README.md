@@ -7,7 +7,7 @@ An MCP (Model Context Protocol) server that provides birth chart calculation too
 Calculate cosmic profiles using three wisdom systems:
 - **Western Astrology** - Sun, Moon, Rising, planets, aspects, elements
 - **Human Design** - Type, Strategy, Authority, Profile, Gates, Channels
-- **Gene Keys** - Activation, Venus, and Pearl sequences with shadow/gift/siddhi
+- **Gene Keys** - Activation, Venus, and Pearl sequences (shadow/gift/siddhi with `labels: true`)
 
 ## Installation
 
@@ -75,6 +75,7 @@ Human Design chart with Type, Authority, Profile, Gates, and Channels.
 Gene Keys profile with all three sequences.
 
 **Parameters:**
+- `labels`: `true` adds shadow/gift/siddhi and codon ring names (default `false`)
 - `birth_date` (required): Date in YYYY-MM-DD format
 - `birth_time`: Time in HH:MM format
 - `timezone`: UTC offset

@@ -32,7 +32,7 @@ console.log(astro.planets.venus.degree); // "19°08'41\""
 const hd = calculateHumanDesign('1990-06-15', 14.5, -5);
 console.log(hd.type.name);               // "Manifestor"
 console.log(hd.authority.name);          // "Emotional Authority"
-console.log(hd.profile.numbers);         // "2/4"
+console.log(hd.profile.numbers);         // "2/5"
 console.log(hd.channels);                // [{ gates: [12, 22], name: "..." }]
 
 // Gene Keys (structural by default; pass { labels: true } for optional credited spectrum labels)
