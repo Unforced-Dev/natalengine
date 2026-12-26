@@ -4,11 +4,15 @@
  *   the output its comments show
  * - every field in the first column of a "Field" table exists on a real result
  * - docs.html covers every export, mcp.html every tool
+ *
+ * Running these tests executes the JavaScript examples in those files, so read
+ * a docs change before you run it, as you would a code change.
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -16,7 +20,8 @@ import * as engine from 'natalengine';
 
 const run = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
+// Git may check files out with CRLF line endings (the Windows default).
+const read = (file) => readFileSync(path.resolve(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
 const decode = (html) => html.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 
 const docs = read('site/docs.html');
@@ -26,9 +31,9 @@ const PAGES = {
   'site/mcp.html': read('site/mcp.html'),
   'README.md': read('README.md')
 };
-const examples = (file) => file.endsWith('.md')
-  ? [...PAGES[file].matchAll(/```(?:js|javascript)\n([\s\S]*?)```/g)].map(m => m[1])
-  : [...PAGES[file].matchAll(/<pre><code class="js">([\s\S]*?)<\/code>/g)].map(m => decode(m[1]));
+const examples = (file, text = PAGES[file]) => file.endsWith('.md')
+  ? [...text.matchAll(/```(?:js|javascript)\n([\s\S]*?)```/g)].map(m => m[1])
+  : [...text.matchAll(/<pre><code class="js">([\s\S]*?)<\/code>/g)].map(m => decode(m[1]));
 
 /** Output shown for each console.log: the comment after it, or the comment lines under it. */
 function shownOutput(code) {
@@ -71,6 +76,15 @@ describe('docs examples run and print what they show', () => {
     assert.ok(examples('site/docs.html').length >= 14);
     assert.ok(examples('site/index.html').length >= 1);
     assert.ok(examples('README.md').length >= 1);
+  });
+  test('a CRLF checkout gives the same examples', (t) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'natalengine-docs-'));
+    t.after(() => rmSync(dir, { recursive: true }));
+    for (const file of Object.keys(PAGES)) {
+      const copy = path.join(dir, path.basename(file));
+      writeFileSync(copy, PAGES[file].replaceAll('\n', '\r\n'));
+      assert.deepEqual(examples(file, read(copy)), examples(file), file);
+    }
   });
 });
 
