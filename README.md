@@ -57,7 +57,7 @@ console.log(place.latitude, place.longitude, place.timezone);
 console.log(resolveUtcOffset('1990-06-15', '14:30', place.timezone)); // -6
 ```
 
-Offsets outside -12 to +14 throw `RangeError`. Dates, hours and coordinates are not checked, so validate user input first.
+Offsets outside -12 to +14 throw `RangeError`. Dates, hours and coordinates are not checked, and a bad one can quietly return the wrong chart, so check user input first.
 
 ## What it calculates
 

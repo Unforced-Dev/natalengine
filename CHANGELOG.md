@@ -7,7 +7,7 @@ Docs and website only. The library and MCP server code are unchanged.
 ### Changed
 
 - **natalengine.com is now a docs site** (`site/`): an overview, an API reference and MCP setup. To get a chart without code, use [openbirthchart.com](https://openbirthchart.com).
-- **README and docs rewritten and checked.** `tests/docs.test.js` runs every example and compares its output, checks every listed return field against a real result, and checks that every export and MCP tool is covered.
+- **README and docs rewritten and checked.** `tests/docs.test.js` runs every example and compares its output, checks the return fields in each table's first column against a real result, and checks that every export and MCP tool is covered.
 - **Corrected in the docs**:
   - `npx natalengine-mcp` only worked with the package already installed. The command is `npx -y -p natalengine natalengine-mcp`.
   - Claude Code reads MCP servers from `claude mcp add` or `.mcp.json`, not `~/.claude/settings.json`.
@@ -16,7 +16,7 @@ Docs and website only. The library and MCP server code are unchanged.
 
 ### Removed
 
-- The chart-making web page: `src/main.js`, `src/styles.css` and `src/components/`. They are not in the npm package. Charts saved in the old page stay in that browser's `localStorage` but no longer have a screen.
+- The chart-making web page: `src/main.js`, `src/styles.css` and `src/components/`. They are not in the npm package. Charts saved in the old page stay in that browser's `localStorage` but no longer have a screen, and old chart links (`/?date=…`) open the docs home page.
 
 ## [1.8.3] - 2026-12-24
 

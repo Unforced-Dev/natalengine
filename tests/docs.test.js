@@ -2,7 +2,7 @@
  * The docs (site/*.html, README.md) match the package:
  * - every JavaScript example runs, as a user would run it, and prints exactly
  *   the output its comments show
- * - every field named in a "Field" table exists on a real result
+ * - every field in the first column of a "Field" table exists on a real result
  * - docs.html covers every export, mcp.html every tool
  */
 import { test, describe } from 'node:test';
@@ -141,7 +141,7 @@ test('mcp.html and the README list exactly the tools the server offers', async (
   const { stdout } = await session;
   const offered = JSON.parse(stdout.trim().split('\n').at(-1)).result.tools.map(t => t.name).sort();
 
-  const table = PAGES['site/mcp.html'].match(/<table id="tools">([\s\S]*?)<\/table>/)[1];
+  const table = PAGES['site/mcp.html'].match(/<table data-tools>([\s\S]*?)<\/table>/)[1];
   assert.deepEqual([...table.matchAll(/<tr><td><code>(\w+)/g)].map(m => m[1]).sort(), offered);
   const readme = PAGES['README.md'].split('### Tools')[1].split('\n## ')[0];
   assert.deepEqual([...readme.matchAll(/^\| `(\w+)`/gm)].map(m => m[1]).sort(), offered);

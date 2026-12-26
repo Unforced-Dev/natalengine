@@ -56,7 +56,7 @@
     <tr><td><code>latitude</code>, <code>longitude</code></td><td>Decimal degrees, north and east positive. Needed for the Ascendant, Midheaven and houses</td></tr>
   </tbody>
 </table></div>
-<p>An offset outside -12 to +14, an unknown house system or an unknown ayanamsa throws <code>RangeError</code>. Dates, hours and coordinates are <strong>not</strong> checked: a badly formatted date gives a chart full of <code>undefined</code>, so validate user input first.</p>
+<p>An offset outside -12 to +14, an unknown house system or an unknown ayanamsa throws <code>RangeError</code>. Dates, hours and coordinates are <strong>not</strong> checked: depending on the mistake, a bad date throws an unhelpful error or quietly returns the wrong chart. Check user input first.</p>
 
 <h2 id="offset">UTC offset</h2>
 <p>Look the offset up from the place's time zone. Don't work it out from longitude: daylight saving, wartime clocks and half-hour zones all break that.</p>

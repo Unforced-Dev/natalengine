@@ -107,7 +107,7 @@ site/                     # natalengine.com: index.html, docs.html, mcp.html, st
 Three static pages built by Vite and deployed to GitHub Pages on push to main. No chart-making UI here.
 
 - `tests/docs.test.js` runs every `<pre><code class="js">` block on the pages and every `js` block in the README. The comment after a `console.log` (or the comment lines under it) must be exactly what it prints.
-- Tables with `data-returns="fn"` list real return fields, and are checked.
+- Tables with `data-returns="fn"` list real return fields; the first column is checked against a real result.
 - A new export must be mentioned in `docs.html`; a new MCP tool must be in the table in `mcp.html` and in the README.
 - `vite.config.js` draws the home page bodygraph with the library at build time.
 

@@ -24,6 +24,6 @@ export default defineConfig({
       }))
       // Set comments (mostly printed output) apart from code.
       .replace(/<pre><code class="js">[\s\S]*?<\/code>/g, (block) =>
-        block.replace(/(^|\s)(\/\/ .*)$/gm, '$1<span class="out">$2</span>')),
+        block.replace(/(^|\s)(\/\/ .*?)(?=<\/code>|$)/gm, '$1<span class="out">$2</span>')),
   }],
 });

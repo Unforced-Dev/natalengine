@@ -43,11 +43,11 @@
 <p>Pass <code>timezone</code>, the offset in force at the birth with daylight saving included. Without it the chart can be an hour or more off:</p>
 <ul>
   <li>Tools that take a birth <code>location</code> or coordinates estimate the offset, mostly from longitude, and ignore daylight saving.</li>
-  <li><code>calculate_human_design</code>, <code>calculate_gene_keys</code>, <code>calculate_hd_transits</code>, <code>analyze_team</code>, <code>calculate_astro_cartography</code> and <code>get_location_astro_report</code> assume UTC.</li>
+  <li><code>calculate_human_design</code>, <code>calculate_gene_keys</code>, <code>calculate_hd_transits</code>, <code>compare_human_design</code>, <code>compare_gene_keys</code>, <code>analyze_team</code>, <code>calculate_astro_cartography</code> and <code>get_location_astro_report</code> assume UTC. So does any other tool given no birth place.</li>
 </ul>
 
 <h2 id="tools">Tools</h2>
-<div class="table"><table id="tools">
+<div class="table"><table data-tools>
   <thead><tr><th>Tool</th><th>What it is</th></tr></thead>
   <tbody>
     <tr><td><code>calculate_natal_chart</code></td><td>Western, Vedic, Human Design and Gene Keys charts together</td></tr>
@@ -79,7 +79,7 @@
 </ul>
 
 <h2 id="privacy">What leaves your machine</h2>
-<p>The server calculates locally. The one network call is for <code>location</code>: the place name goes to OpenStreetMap's Nominatim to find coordinates. Give <code>latitude</code> and <code>longitude</code> instead and the server sends nothing. Your assistant still sees what you type and what the tools return.</p>
+<p>The server calculates locally. The one network call is for <code>location</code>: the place name goes to OpenStreetMap's Nominatim to find coordinates. Give coordinates instead and the server sends nothing: <code>latitude</code> and <code>longitude</code>, or a <code>location</code> written as <code>40.7128, -74.0060</code>. Your assistant still sees what you type and what the tools return.</p>
 
 <h2 id="trouble">If it doesn't connect</h2>
 <p>Run the server by hand. It should print <code>NatalEngine MCP Server running on stdio</code> and wait; press Ctrl+C to stop.</p>
