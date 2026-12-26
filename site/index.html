@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>natalengine: birth charts for JavaScript</title>
+  <meta name="description" content="JavaScript library and MCP server for Western and Vedic astrology, Human Design, Gene Keys and astrocartography. MIT licensed.">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23b87333%22 stroke-width=%223%22/><circle cx=%2216%22 cy=%2216%22 r=%224%22 fill=%22%23b87333%22/></svg>">
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Site">
+    <a href="./" aria-current="page" class="home">natalengine</a>
+    <a href="docs.html">API</a>
+    <a href="mcp.html">MCP</a>
+    <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a>
+  </nav>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <h1>Birth charts for JavaScript</h1>
+      <p class="lead">Give natalengine a birth date, time and place. It returns Western and Vedic astrology, Human Design, Gene Keys and astrocartography as plain objects. It calculates on your machine, in Node or the browser.</p>
+      <p class="chart-link">Want your chart? <a href="https://openbirthchart.com">openbirthchart.com</a> makes it for you, no code needed.</p>
+      <pre><code class="sh">npm install natalengine</code></pre>
+      <p>Read the <a href="docs.html">API reference</a>, <a href="mcp.html">connect an AI assistant</a> over MCP, or see the <a href="https://github.com/Unforced-Dev/natalengine">source on GitHub</a>.</p>
+      <h2 id="quick-start">Quick start</h2>
+      <p>Someone born in New York on June 15, 1990 at 2:30 in the afternoon, when the clocks were on UTC-4:</p>
+      <pre><code class="js">import {
+  calculateAstrology,
+  calculateVedic,
+  calculateHumanDesign,
+  calculateGeneKeys
+} from 'natalengine';
+
+// date, decimal hour, UTC offset, latitude, longitude
+const birth = ['1990-06-15', 14.5, -4, 40.7128, -74.0060];
+
+const astro = calculateAstrology(...birth);
+console.log(astro.bigThree);
+// ♊ Gemini Sun, ♓ Pisces Moon, ♎ Libra Rising
+
+const vedic = calculateVedic(...birth);
+console.log(vedic.moonSign.summary);
+// Moon in Kumbha (Aquarius), Purva Bhadrapada Nakshatra
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+console.log(hd.type.name, hd.profile.numbers); // Manifestor 2/5
+
+const gk = calculateGeneKeys(hd);
+console.log(gk.activationSequence.lifeWork.keyLine); // 12.2</code></pre>
+    </div>
+    <figure>
+      <!-- bodygraph -->
+      <figcaption>The same chart, drawn by <a href="docs.html#render"><code>renderBodygraphSVG(hd)</code></a></figcaption>
+    </figure>
+  </div>
+
+  <h2 id="systems">What it calculates</h2>
+  <div class="table"><table>
+  <thead><tr><th>System</th><th>What you get</th></tr></thead>
+  <tbody>
+    <tr><td><a href="docs.html#astrology">Western astrology</a></td><td>Signs, degrees, houses (Whole Sign or Placidus), aspects, element and modality balance, tropical or sidereal</td></tr>
+    <tr><td><a href="docs.html#vedic">Vedic (Jyotish)</a></td><td>Rashis, nakshatras and padas, whole-sign houses, Vimshottari dasha, Lahiri ayanamsa</td></tr>
+    <tr><td><a href="docs.html#human-design">Human Design</a></td><td>Type, strategy, authority, profile, centers, gates down to base, channels, variable, incarnation cross</td></tr>
+    <tr><td><a href="docs.html#gene-keys">Gene Keys</a></td><td>Activation, Venus and Pearl sequences: keys, lines, pathways, codon rings</td></tr>
+    <tr><td><a href="docs.html#astrocartography">Astrocartography</a></td><td>Where on Earth each planet rises, sets and culminates, and where those lines cross</td></tr>
+    <tr><td><a href="docs.html#transits">Transits and timing</a></td><td>Transits to a birth chart, and windows with entry, exact and exit dates</td></tr>
+    <tr><td><a href="docs.html#compare">Two people or a team</a></td><td>Synastry, Human Design connection charts, Gene Keys, Ashtakoota, Penta</td></tr>
+  </tbody>
+</table></div>
+
+  <h2 id="offset">Get the UTC offset right</h2>
+  <p>A wrong offset is the most common cause of a wrong chart. The offset is the one in force at the birth, daylight saving included, not today's. <a href="docs.html#offset"><code>resolveUtcOffset</code></a> looks it up from the place's time zone.</p>
+
+  <h2 id="accuracy">Accuracy</h2>
+  <p>Planet positions come from <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>, good to about 1 arcminute. We check the parts built on top against Swiss Ephemeris:</p>
+  <ul>
+    <li>House cusps are within 1 arcsecond on 300 charts from 1900 to 2050.</li>
+    <li>The true lunar node is within 17 arcseconds at 2,000 moments from 1900 to 2050.</li>
+    <li>Human Design matches all 104 published activations for four reference charts.</li>
+  </ul>
+  <p>How we measured, and the known limits, are in <a href="docs.html#accuracy">accuracy notes</a>.</p>
+</main>
+<footer>
+  <p>Want your chart? <a href="https://openbirthchart.com">openbirthchart.com</a>. The code is on <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a> under the MIT License; optional Gene Keys words are not, see <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">NOTICE</a>.</p>
+</footer>
+</body>
+</html>

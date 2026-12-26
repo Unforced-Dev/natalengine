@@ -30,10 +30,7 @@
   },
   "files": [
     "src",
-    "NOTICE",
-    "!src/main.js",
-    "!src/styles.css",
-    "!src/components"
+    "NOTICE"
   ],
   "scripts": {
     "dev": "vite",

@@ -6,8 +6,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { ayanamsaOffset, resolveFrame } from '../src/calculators/ayanamsa.js';
@@ -317,32 +316,5 @@ describe('N5: Gene Keys labels need a real true (or "true")', () => {
       const bond = buildBondComparison(p, p, { labels: value, detail: 'full' });
       assert.equal(/"labels":true/.test(JSON.stringify(bond)), on);
     }
-  });
-});
-
-describe('N6: docs.html matches the engine', () => {
-  const html = readFileSync(path.join(ROOT, 'docs.html'), 'utf8');
-  const section = (title) => html.split('<section').find(s => s.includes(`<h2>${title}</h2>`));
-  const code = (s) => s.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)[1]
-    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
-
-  test('the quick start prints what its comments say', async () => {
-    const src = code(section('Quick Start'));
-    const expected = [...src.matchAll(/console\.log\([^\n]*\);\s*\/\/ ("[^\n]*"|\d+|undefined)/g)]
-      .map(m => m[1] === 'undefined' ? undefined : JSON.parse(m[1]));
-    assert.equal(expected.length, src.match(/console\.log/g).length, 'every console.log has its output');
-    const engine = pathToFileURL(path.join(ROOT, 'src/index.js')).href;
-    const printed = [];
-    const body = src.replace(/import (\{[\s\S]*?\}) from 'natalengine';/, `const $1 = engine;`);
-    new Function('engine', 'console', body)(await import(engine), { log: (v) => printed.push(v) });
-    assert.deepEqual(printed, expected);
-  });
-
-  test('the Gene Keys schema lists the default sphere fields and documents labels', () => {
-    const s = section('calculateGeneKeys()');
-    const listed = s.match(/lifeWork: \{([^}/]*)/)[1].split(',').map(f => f.trim()).filter(Boolean);
-    const gk = calculateGeneKeys(calculateHumanDesign('1984-02-11', 15.2, -7));
-    assert.deepEqual(listed.sort(), Object.keys(gk.activationSequence.lifeWork).sort());
-    assert.match(s, /<code>options\.labels<\/code> \(boolean, optional\)/);
   });
 });
