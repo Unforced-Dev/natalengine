@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference: natalengine</title>
+  <meta name="description" content="Every natalengine function: arguments, options, return fields and examples that are run in the test suite.">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23b87333%22 stroke-width=%223%22/><circle cx=%2216%22 cy=%2216%22 r=%224%22 fill=%22%23b87333%22/></svg>">
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Site">
+    <a href="./" class="home">natalengine</a>
+    <a href="docs.html" aria-current="page">API</a>
+    <a href="mcp.html">MCP</a>
+    <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a>
+  </nav>
+</header>
+<main class="with-toc">
+<header>
+<h1>API reference</h1>
+<p class="lead">For natalengine 1.8.3. The tests run every example here and check the output shown.</p>
+</header>
+<nav class="toc" aria-label="On this page">
+  <ul>
+    <li><a href="#basics">Basics</a></li>
+    <li><a href="#offset">UTC offset</a></li>
+    <li><a href="#astrology">Western astrology</a></li>
+    <li><a href="#vedic">Vedic</a></li>
+    <li><a href="#human-design">Human Design</a></li>
+    <li><a href="#gene-keys">Gene Keys</a></li>
+    <li><a href="#astrocartography">Astrocartography</a></li>
+    <li><a href="#profile">Full profile</a></li>
+    <li><a href="#transits">Transits</a></li>
+    <li><a href="#timing">Timing windows</a></li>
+    <li><a href="#compare">Compare people</a></li>
+    <li><a href="#team">Teams</a></li>
+    <li><a href="#sidereal">Sidereal zodiac</a></li>
+    <li><a href="#render">SVG drawing</a></li>
+    <li><a href="#more">Everything else</a></li>
+    <li><a href="#accuracy">Accuracy</a></li>
+  </ul>
+</nav>
+<div>
+<h2 id="basics">Basics</h2>
+<pre><code class="sh">npm install natalengine</code></pre>
+<p>The package is ES modules only and needs Node 20 or later, or a browser bundler. Every function below is a named export of <code>natalengine</code>. Except for <code>searchPlaces</code>, nothing touches the network.</p>
+<p>The chart functions start with the same arguments:</p>
+<div class="table"><table>
+  <thead><tr><th>Argument</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>birthDate</code></td><td>Local calendar date, <code>'YYYY-MM-DD'</code></td></tr>
+    <tr><td><code>birthHour</code></td><td>Local clock time as decimal hours: 14.5 is 2:30 pm. Default 12</td></tr>
+    <tr><td><code>timezone</code></td><td>UTC offset in hours at the birth, east positive: -4 for New York in summer. Default 0</td></tr>
+    <tr><td><code>latitude</code>, <code>longitude</code></td><td>Decimal degrees, north and east positive. Needed for the Ascendant, Midheaven and houses</td></tr>
+  </tbody>
+</table></div>
+<p>An offset outside -12 to +14, an unknown house system or an unknown ayanamsa throws <code>RangeError</code>. Dates, hours and coordinates are <strong>not</strong> checked: a badly formatted date gives a chart full of <code>undefined</code>, so validate user input first.</p>
+
+<h2 id="offset">UTC offset</h2>
+<p>Look the offset up from the place's time zone. Don't work it out from longitude: daylight saving, wartime clocks and half-hour zones all break that.</p>
+<pre><code class="js">import { searchPlaces, resolveUtcOffset, formatUtcOffset } from 'natalengine';
+
+const [place] = await searchPlaces('Denver');
+console.log(place.label, place.timezone);
+// Denver, Colorado, United States America/Denver
+
+const offset = resolveUtcOffset('1990-06-15', '14:30', place.timezone);
+console.log(offset, formatUtcOffset(offset)); // -6 UTC-6
+
+// London kept double summer time in 1944
+console.log(resolveUtcOffset('1944-06-15', '12:00', 'Europe/London')); // 2</code></pre>
+<ul>
+  <li><code>searchPlaces(query, count = 8)</code> asks <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> (no key) and sends only the place name. Each result has <code>name</code>, <code>label</code>, <code>latitude</code>, <code>longitude</code>, <code>timezone</code> and <code>countryCode</code>.</li>
+  <li><code>resolveUtcOffset(date, time, zone)</code> works offline, using the time zone history built into Node and browsers. Records before 1970 have gaps in some regions, so let people correct the offset by hand.</li>
+</ul>
+
+<h2 id="astrology">Western astrology</h2>
+<pre class="sig"><code>calculateAstrology(birthDate, birthHour, timezone, latitude, longitude, options)</code></pre>
+<pre><code class="js">import { calculateAstrology } from 'natalengine';
+
+const astro = calculateAstrology('1990-06-15', 14.5, -4, 40.7128, -74.0060, {
+  houseSystem: 'placidus'
+});
+
+console.log(astro.sun.sign.name, astro.sun.degree, 'house', astro.sun.house);
+// Gemini 24°23'17" house 9
+console.log(astro.rising.sign.name, astro.rising.degree);
+// Libra 13°41'43"
+console.log(astro.planets.saturn.retrograde); // true
+console.log('2nd house', astro.houses.cusps[1].sign, astro.houses.cusps[1].degree);
+// 2nd house Scorpio 10°46'16"
+
+const { planet1, aspect, planet2, orb } = astro.aspects[0];
+console.log(planet1, aspect, planet2, orb);
+// neptune square ascendant 0.01</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>houseSystem</code></td><td><code>'whole-sign'</code> (default) or <code>'placidus'</code>. Above the polar circles Placidus has no answer, so you get Whole Sign and <code>houses.fallbackReason</code></td></tr>
+    <tr><td><code>frame</code>, <code>ayanamsa</code></td><td>Use a <a href="#sidereal">sidereal zodiac</a></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateAstrology">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>sun</code>, <code>moon</code>, <code>planets.mars</code>, <code>nodes.north</code></td><td>Each has <code>sign</code>, <code>degree</code> (text), <code>longitude</code> (0 to 360), <code>house</code>, <code>speedDegPerDay</code> and <code>retrograde</code></td></tr>
+    <tr><td><code>rising</code>, <code>midheaven</code></td><td>Without a place, <code>midheaven</code> is <code>null</code> and <code>rising</code> is a rough guess marked <code>accurate: false</code></td></tr>
+    <tr><td><code>houses.system</code>, <code>houses.cusps</code>, <code>houses.ascendant</code></td><td>Twelve cusps and the four angles. <code>houses</code> is <code>null</code> without a place</td></tr>
+    <tr><td><code>aspects[].planet1</code>, <code>aspects[].orb</code>, <code>aspects[].applying</code></td><td>Major aspects, tightest first. Orb 8°, sextile 6°</td></tr>
+    <tr><td><code>allAspects</code></td><td>The same plus minor aspects, orb 2° (quincunx 3°)</td></tr>
+    <tr><td><code>balance.elements</code>, <code>balance.modalities</code></td><td>Counts for Sun, Moon and Rising when known</td></tr>
+    <tr><td><code>bigThree</code>, <code>summary</code></td><td>One-line text</td></tr>
+    <tr><td><code>meta</code></td><td>The inputs and the zodiac frame used</td></tr>
+  </tbody>
+</table></div>
+<p><code>calculateHouses(julianDay, latitude, longitude, system)</code> returns the <code>houses</code> object alone, and <code>getHouseForLongitude(longitude, cusps)</code> returns the house number a point falls in.</p>
+
+<h2 id="vedic">Vedic (Jyotish)</h2>
+<pre class="sig"><code>calculateVedic(birthDate, birthHour, timezone, latitude, longitude, options)</code></pre>
+<pre><code class="js">import { calculateVedic } from 'natalengine';
+
+const vedic = calculateVedic('1990-06-15', 14.5, -4, 40.7128, -74.0060);
+
+console.log(vedic.moonSign.summary);
+// Moon in Kumbha (Aquarius), Purva Bhadrapada Nakshatra
+console.log(vedic.positions.sun.rashi.name, vedic.positions.sun.degree);
+// Mithuna 0°40'
+console.log(vedic.ayanamsa.system, vedic.ayanamsa.formatted);
+// Lahiri (Chitrapaksha) 23°43'24"
+
+const [first, second] = vedic.dasha.dashas;
+console.log(first.lord, second.lord, second.startDate.toISOString().slice(0, 10));
+// Jupiter Saturn 2000-02-19</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>ayanamsa</code></td><td><code>'lahiri'</code> by default. Takes any <a href="#sidereal">ayanamsa</a></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateVedic">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>positions.sun</code>, <code>positions.rahu</code>, <code>positions.ascendant</code></td><td>Sun to Saturn, <code>rahu</code> and <code>ketu</code>, plus <code>ascendant</code> and <code>midheaven</code> with a place. Each has <code>rashi</code>, <code>nakshatra</code>, <code>degree</code> and <code>longitude</code></td></tr>
+    <tr><td><code>moonSign.rashi</code>, <code>moonSign.nakshatra</code></td><td>The Moon's sign, and its nakshatra with <code>pada</code> and <code>lord</code></td></tr>
+    <tr><td><code>dasha.dashas</code>, <code>dasha.birthLord</code></td><td>Nine Vimshottari Mahadashas from birth. <code>startDate</code> and <code>endDate</code> are <code>Date</code> objects</td></tr>
+    <tr><td><code>dasha.current</code></td><td>The Mahadasha running now, or <code>null</code> for a birth in the future</td></tr>
+    <tr><td><code>houses</code></td><td>Whole-sign houses keyed 1 to 12, each with <code>sign</code> and <code>planets</code>. <code>null</code> without a place</td></tr>
+    <tr><td><code>ayanamsa.value</code></td><td>Degrees subtracted from the tropical zodiac</td></tr>
+  </tbody>
+</table></div>
+<p>For sub-periods on a date, use <a href="#timing"><code>calculateTimingWindows</code></a>.</p>
+
+<h2 id="human-design">Human Design</h2>
+<pre class="sig"><code>calculateHumanDesign(birthDate, birthHour, timezone, options)</code></pre>
+<p>No place is needed beyond the right offset. The Design side is solved for the moment the Sun stood exactly 88° earlier.</p>
+<pre><code class="js">import { calculateHumanDesign } from 'natalengine';
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+
+console.log(hd.type.name, hd.type.strategy); // Manifestor Inform
+console.log(hd.authority.name); // Emotional Authority
+console.log(hd.profile.numbers, hd.profile.name); // 2/5 Hermit/Heretic
+console.log(hd.incarnationCross.fullName);
+// Right Angle Cross of Eden (12/11 | 36/6)
+console.log(hd.centers.definedNames); // [ 'throat', 'solar', 'g' ]
+console.log(hd.channels.map(c =&gt; c.gates.join('-')));
+// [ '12-22', '13-33' ]
+
+const { gate, line, color, tone, base } = hd.gates.personality.sun;
+console.log(gate, line, color, tone, base); // 12 2 6 2 4</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>nodeType</code></td><td><code>'true'</code> (default, the usual Human Design choice) or <code>'mean'</code> lunar node</td></tr>
+    <tr><td><code>frame</code>, <code>ayanamsa</code></td><td>Use a <a href="#sidereal">sidereal zodiac</a></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateHumanDesign">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>type.name</code>, <code>type.strategy</code>, <code>type.signature</code>, <code>type.notSelf</code></td><td>The type and its keynotes</td></tr>
+    <tr><td><code>authority.name</code>, <code>profile.numbers</code>, <code>definition</code></td><td><code>definition</code> is <code>'Single Definition'</code>, <code>'Split Definition'</code> and so on</td></tr>
+    <tr><td><code>incarnationCross.name</code>, <code>incarnationCross.gates</code></td><td>Also <code>angle</code> and <code>fullName</code></td></tr>
+    <tr><td><code>centers.defined</code>, <code>centers.undefined</code>, <code>centers.open</code></td><td>Undefined centers have active gates; open ones have none. Ids are in <code>definedNames</code>, <code>undefinedNames</code> and <code>openNames</code></td></tr>
+    <tr><td><code>gates.personality.sun</code>, <code>gates.design.sun</code></td><td>13 activations a side, each with <code>gate</code>, <code>line</code>, <code>color</code>, <code>tone</code>, <code>base</code>, <code>longitude</code> and <code>center</code></td></tr>
+    <tr><td><code>gates.all</code></td><td>Every active gate number</td></tr>
+    <tr><td><code>channels[].gates</code>, <code>channels[].circuit</code></td><td>Defined channels, with name, centers and circuit</td></tr>
+    <tr><td><code>circuitAnalysis.dominant</code></td><td>Channel counts for each circuit group, and the largest</td></tr>
+    <tr><td><code>variable.determination</code>, <code>variable.notation</code></td><td>The four arrows with color and tone. The others are <code>environment</code>, <code>perspective</code> and <code>motivation</code></td></tr>
+    <tr><td><code>positions.design.utc</code></td><td>The exact Personality and Design moments, with raw positions</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="gene-keys">Gene Keys</h2>
+<pre class="sig"><code>calculateGeneKeys(humanDesign, options)</code></pre>
+<p>Takes the result of <code>calculateHumanDesign</code>. By default it returns structure only: key numbers, lines and pathways.</p>
+<pre><code class="js">import { calculateHumanDesign, calculateGeneKeys } from 'natalengine';
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+const gk = calculateGeneKeys(hd);
+
+console.log(gk.summary);
+// Life's Work: 12.2, Evolution: 11.2, Radiance: 36.5, Purpose: 6.5
+console.log(gk.venusSequence.attraction.keyLine, gk.pearlSequence.vocation.keyLine);
+// 34.1 41.3
+console.log(gk.activationSequence.lifeWork.programmingPartner); // 11
+console.log(gk.pathways[0]);
+// {
+//   id: 'challenge',
+//   sequence: 'activation',
+//   from: 'lifeWork',
+//   to: 'evolution',
+//   fromKey: '12.2',
+//   toKey: '11.2',
+//   style: 'solid'
+// }
+
+// Shadow, Gift and Siddhi words are opt-in
+const labeled = calculateGeneKeys(hd, { labels: true });
+console.log(labeled.activationSequence.lifeWork.gift); // Discrimination</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>labels</code></td><td><code>true</code> adds <code>shadow</code>, <code>gift</code>, <code>siddhi</code> and codon ring names. These are Richard Rudd's words, credited to Gene Keys Publishing Ltd and <strong>not</strong> covered by the MIT license; read <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">NOTICE</a> before you publish them. Default <code>false</code></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateGeneKeys">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>activationSequence.lifeWork</code>, <code>activationSequence.evolution</code>, <code>activationSequence.radiance</code>, <code>activationSequence.purpose</code></td><td>Each sphere has <code>key</code>, <code>line</code>, <code>keyLine</code>, <code>sphere</code>, <code>programmingPartner</code>, <code>codonRing</code> and <code>url</code></td></tr>
+    <tr><td><code>venusSequence.attraction</code>, <code>venusSequence.iq</code>, <code>venusSequence.eq</code>, <code>venusSequence.sq</code></td><td>Same fields</td></tr>
+    <tr><td><code>pearlSequence.vocation</code>, <code>pearlSequence.culture</code>, <code>pearlSequence.pearl</code></td><td>Same fields</td></tr>
+    <tr><td><code>spheres.core</code>, <code>spheres.brand</code>, <code>aliases</code></td><td>All 13 sphere ids. Core is the same key as Vocation, and Brand the same as Life's Work</td></tr>
+    <tr><td><code>pathways[].from</code>, <code>pathways[].toKey</code>, <code>spokes</code></td><td>11 pathways and 3 Pearl spokes between spheres</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="astrocartography">Astrocartography</h2>
+<pre class="sig"><code>calculateAstroCartography(birthDate, birthHour, timezone, options)
+getLocationReport(result, latitude, longitude, name)
+getLinesAtLocation(result, latitude, longitude, orb)</code></pre>
+<pre><code class="js">import { calculateAstroCartography, getLocationReport } from 'natalengine';
+
+const map = calculateAstroCartography('1990-06-15', 14.5, -4);
+console.log(map.lineCount); // 40
+
+const sunMC = map.lines.find(l =&gt; l.planet === 'sun' &amp;&amp; l.angle === 'MC');
+console.log(sunMC.longitude.toFixed(2)); // -97.39
+
+const paris = getLocationReport(map, 48.8566, 2.3522, 'Paris');
+console.log(paris.activeLines.map(l =&gt; `${l.planet} ${l.angle}`));
+// [ 'Mercury DSC' ]</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>planets</code>, <code>angles</code></td><td>Limit the lines, for example <code>['sun', 'venus']</code> and <code>['MC', 'ASC']</code>. Default all ten planets and four angles</td></tr>
+    <tr><td><code>orb</code></td><td>How close two MC/IC lines must be to count as running together. Default 1°</td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateAstroCartography">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>lines[].planet</code>, <code>lines[].angle</code>, <code>lines[].type</code></td><td><code>'meridian'</code> for MC and IC, <code>'curve'</code> for ASC and DSC</td></tr>
+    <tr><td><code>lines[].points</code></td><td><code>{ lat, lon }</code> points to draw. A curve that crosses the date line runs on from 180 to -180</td></tr>
+    <tr><td><code>lines[].longitude</code></td><td>Set on meridians only</td></tr>
+    <tr><td><code>parans[].lat</code>, <code>parans[].lon</code>, <code>parans[].planet1</code>, <code>parans[].angle2</code></td><td>Where two lines cross</td></tr>
+  </tbody>
+</table></div>
+<p><code>getLinesAtLocation</code> returns the lines near a place, closest first, with <code>distance</code> in degrees. The default orb is 2°; rising and setting lines count up to one and a half times that.</p>
+
+<h2 id="profile">Full profile</h2>
+<pre class="sig"><code>calculateFullProfile(birthDate, birthHour, timezone, latitude, longitude, options)</code></pre>
+<p>Every system in one call, plus <code>woven</code>: each planet read across all of them.</p>
+<pre><code class="js">import { calculateFullProfile } from 'natalengine';
+
+const profile = calculateFullProfile('1990-06-15', 14.5, -4, 40.7128, -74.0060);
+
+console.log(profile.woven.summary.hdType, profile.woven.summary.siderealMoon);
+// Manifestor { rashi: 'Kumbha', nakshatra: 'Purva Bhadrapada', pada: 2 }
+
+const { tropical, sidereal, humanDesign } = profile.woven.planets.venus;
+console.log(tropical.sign, sidereal.rashi, humanDesign.personality);
+// Taurus Mesha { gate: 23, line: 1 }</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>systems</code></td><td>Any of <code>'human_design'</code>, <code>'gene_keys'</code>, <code>'tropical'</code>, <code>'sidereal'</code>, <code>'astrocartography'</code>. Default all</td></tr>
+    <tr><td><code>houseSystem</code></td><td>As for <code>calculateAstrology</code></td></tr>
+    <tr><td><code>frame</code>, <code>ayanamsa</code></td><td>Zodiac for astrology, Human Design and Gene Keys</td></tr>
+    <tr><td><code>vedicAyanamsa</code></td><td>Ayanamsa for the Vedic chart. Default <code>'lahiri'</code></td></tr>
+    <tr><td><code>geneKeysLabels</code></td><td>As <code>labels</code> for <code>calculateGeneKeys</code></td></tr>
+    <tr><td><code>location</code></td><td>A place name to carry through to the result</td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateFullProfile">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>tropical</code>, <code>sidereal</code>, <code>humanDesign</code>, <code>geneKeys</code>, <code>astrocartography</code></td><td>The results of the functions above (<code>sidereal</code> is the Vedic chart)</td></tr>
+    <tr><td><code>locationReport</code></td><td>Lines near the birth place</td></tr>
+    <tr><td><code>woven.summary</code>, <code>woven.planets.sun</code></td><td>Key facts, and one entry for each planet</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="transits">Transits</h2>
+<pre class="sig"><code>calculateAstrologyTransits(natalChart, date, timezone, options)
+calculateHDTransits(humanDesign, date, timezone)</code></pre>
+<p>Both follow the birth chart's zodiac and default to now.</p>
+<pre><code class="js">import {
+  calculateAstrology,
+  calculateAstrologyTransits,
+  calculateHumanDesign,
+  calculateHDTransits
+} from 'natalengine';
+
+const natal = calculateAstrology('1990-06-15', 14.5, -4, 40.7128, -74.0060);
+const sky = calculateAstrologyTransits(natal, '2026-06-15T09:00', -4);
+console.log(sky.transitUtc); // 2026-06-15T13:00:00.000Z
+
+const { transitPlanet, aspect, natalPlanet, orb, applying } = sky.aspects[0];
+console.log(transitPlanet, aspect, natalPlanet, orb, applying);
+// mercury trine moon 0.045 true
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+const overlay = calculateHDTransits(hd, '2026-06-15', -4);
+console.log(overlay.transitGates.sun.keyLine); // 12.3
+console.log(overlay.channelCompletions.map(c =&gt; c.gates.join('-')));
+// [ '6-59', '7-31', '11-56', '20-34' ]</code></pre>
+<p><code>date</code> is a <code>Date</code>, or a string read at <code>timezone</code>. <code>'YYYY-MM-DD'</code> means noon. <code>calculateAstrologyTransits</code> also takes <code>'YYYY-MM-DDTHH:MM'</code> and full ISO instants; <code>calculateHDTransits</code> does not, so pass it a <code>Date</code> for another hour.</p>
+<h3>Astrology options</h3>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>transitHour</code></td><td>Hour to use when <code>date</code> has none. Default 12</td></tr>
+    <tr><td><code>transitPlanets</code>, <code>natalPoints</code></td><td>Limit which bodies and points are compared</td></tr>
+    <tr><td><code>orbs</code></td><td>One number, or a map by aspect name</td></tr>
+    <tr><td><code>includeSidereal</code></td><td>Add Lahiri sidereal positions. Default <code>false</code></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateAstrologyTransits">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>positions.sun</code></td><td>Where each body is, with <code>retrograde</code> and <code>transitHouse</code></td></tr>
+    <tr><td><code>aspects[].transitPlanet</code>, <code>aspects[].natalPlanet</code>, <code>aspects[].orb</code>, <code>aspects[].exactness</code></td><td><code>exactness</code> runs from 0 to 1</td></tr>
+    <tr><td><code>summary.tightestAspect</code></td><td>The closest aspect and counts</td></tr>
+  </tbody>
+</table></div>
+<h3>Human Design overlay</h3>
+<div class="table"><table data-returns="calculateHDTransits">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>transitGates.sun</code></td><td>Gate and line for all 13 bodies</td></tr>
+    <tr><td><code>channelCompletions[].gates</code>, <code>channelCompletions[].natalGate</code>, <code>channelCompletions[].transitGate</code></td><td>Channels the transit completes</td></tr>
+    <tr><td><code>temporarilyDefinedCenters</code>, <code>reinforcedGates</code></td><td>Centers defined for now, and gates already in the birth chart</td></tr>
+  </tbody>
+</table></div>
+<p><code>calculateTransitGates(date, timezone)</code> returns the gates alone.</p>
+
+<h2 id="timing">Timing windows</h2>
+<pre class="sig"><code>calculateTimingWindows(birthDate, birthHour, timezone, latitude, longitude, options)</code></pre>
+<p>Slow transits with their start, exact and end dates, the Vimshottari periods running on a date, Human Design transits, and where they agree.</p>
+<pre><code class="js">import { calculateTimingWindows } from 'natalengine';
+
+const timing = calculateTimingWindows('1990-06-15', 14.5, -4, 40.7128, -74.0060, {
+  targetDate: '2026-06-15',
+  windowDaysBefore: 45,
+  windowDaysAfter: 90
+});
+
+console.log(timing.summary.currentDashaPath); // Mercury / Moon / Rahu
+
+const arc = timing.transitArcs[0];
+console.log(arc.transitPlanet, arc.aspect, arc.natalPoint, arc.phase);
+// saturn opposition ascendant approaching
+console.log(arc.startDate.slice(0, 10), arc.endDate.slice(0, 10));
+// 2026-05-25 2026-09-29
+console.log(arc.exactDates.map(d =&gt; d.slice(0, 10)));
+// [ '2026-06-21', '2026-08-31' ]</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>targetDate</code></td><td><code>Date</code> or ISO string; a date alone means 12:00 UTC. Default now</td></tr>
+    <tr><td><code>windowDaysBefore</code>, <code>windowDaysAfter</code></td><td>0 to 730. Default 45 and 90</td></tr>
+    <tr><td><code>orb</code></td><td>Degrees. Default 2</td></tr>
+    <tr><td><code>transitPlanets</code>, <code>natalPoints</code></td><td>Defaults are exported as <code>DEFAULT_TIMING_PLANETS</code> and <code>DEFAULT_TIMING_NATAL_POINTS</code></td></tr>
+    <tr><td><code>houseSystem</code>, <code>frame</code>, <code>ayanamsa</code></td><td>As for <code>calculateAstrology</code></td></tr>
+  </tbody>
+</table></div>
+<div class="table"><table data-returns="calculateTimingWindows">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>transitArcs[].startDate</code>, <code>transitArcs[].exactDates</code>, <code>transitArcs[].peakDate</code>, <code>transitArcs[].endDate</code></td><td>ISO strings. A retrograde pass can give three exact dates</td></tr>
+    <tr><td><code>transitArcs[].phase</code>, <code>transitArcs[].activeOnTarget</code>, <code>transitArcs[].significance</code></td><td>Where the target date falls in the arc</td></tr>
+    <tr><td><code>dasha.mahadasha</code>, <code>dasha.antardasha</code>, <code>dasha.pratyantardasha</code>, <code>dasha.transitions</code></td><td>Periods on the target date, and changes inside the window</td></tr>
+    <tr><td><code>hdTransits.electromagneticChannels</code></td><td>Human Design transits on the target date</td></tr>
+    <tr><td><code>convergence[].subject</code>, <code>convergence[].systems</code></td><td>Planets, houses and centers that several systems point to</td></tr>
+  </tbody>
+</table></div>
+<p>The scan stops 365 days outside the window. An arc still in orb there has <code>startDate</code> or <code>endDate</code> set to <code>null</code>, <code>startOpen</code> or <code>endOpen</code> set to <code>true</code>, and a <code>null</code> <code>durationDays</code>. <code>peakDate</code> is <code>null</code> too if no exact hit was found.</p>
+
+<h2 id="compare">Compare people</h2>
+<p>Each function takes two results of the matching calculator.</p>
+<pre><code class="js">import {
+  calculateAstrology, calculateVedic, calculateHumanDesign, calculateGeneKeys,
+  compareAstrology, compareVedic, compareHumanDesign, compareGeneKeys, compareCharts
+} from 'natalengine';
+
+const chart = (date, hour, offset, lat, lon) =&gt; {
+  const humanDesign = calculateHumanDesign(date, hour, offset);
+  return {
+    astrology: calculateAstrology(date, hour, offset, lat, lon),
+    vedic: calculateVedic(date, hour, offset, lat, lon),
+    humanDesign,
+    geneKeys: calculateGeneKeys(humanDesign)
+  };
+};
+const a = chart('1990-06-15', 14.5, -4, 40.7128, -74.0060);  // New York
+const b = chart('1988-11-02', 9.25, 0, 51.5074, -0.1278);    // London
+
+console.log(compareAstrology(a.astrology, b.astrology).aspectSummary.ratio);
+// 30:21
+console.log(compareVedic(a.vedic, b.vedic).totalPoints); // 12.5
+console.log(compareHumanDesign(a.humanDesign, b.humanDesign).connectionChart.summary);
+// {
+//   electromagnetic: 3,
+//   companionship: 0,
+//   compromise: 3,
+//   dominance: 2,
+//   total: 8
+// }
+console.log(compareGeneKeys(a.geneKeys, b.geneKeys).sharedKeys.map(k =&gt; k.key));
+// [ 12, 19 ]
+
+// Astrology, Human Design and Gene Keys together
+console.log(Object.keys(compareCharts(a, b).comparisons));
+// [ 'astrology', 'humanDesign', 'geneKeys' ]</code></pre>
+<h3>compareAstrology</h3>
+<div class="table"><table data-returns="compareAstrology">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>synastryAspects[].planetA</code>, <code>synastryAspects[].aspect</code>, <code>keyConnections.sunMoon</code></td><td>Aspects between the two charts</td></tr>
+    <tr><td><code>elementHarmony</code>, <code>aspectSummary.ratio</code>, <code>overallScore</code></td><td><code>ratio</code> is harmonious to challenging. The score is out of 100 and is our own weighting</td></tr>
+  </tbody>
+</table></div>
+<h3>compareVedic</h3>
+<div class="table"><table data-returns="compareVedic">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>totalPoints</code>, <code>maxPoints</code>, <code>kutas.nadi</code></td><td>Ashtakoota out of 36, with all eight kutas. It is symmetric: no bride and groom roles</td></tr>
+  </tbody>
+</table></div>
+<h3>compareHumanDesign</h3>
+<div class="table"><table data-returns="compareHumanDesign">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>connectionChart.connections</code>, <code>connectionChart.compositeType</code></td><td>Electromagnetic, companionship, compromise and dominance channels</td></tr>
+    <tr><td><code>electromagneticPairs</code>, <code>sharedGates</code>, <code>centerDynamics</code></td><td>The detail behind them</td></tr>
+  </tbody>
+</table></div>
+<h3>compareGeneKeys</h3>
+<div class="table"><table data-returns="compareGeneKeys">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>sharedKeys</code>, <code>complementaryPairs</code>, <code>sharedCodonRings</code></td><td>Keys in both profiles, programming partners across them, and shared rings</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="team">Teams</h2>
+<p><code>analyzePenta(charts, names)</code> takes 2 to 9 Human Design charts. A Penta proper is 3 to 5 people.</p>
+<pre><code class="js">import { calculateHumanDesign, analyzePenta } from 'natalengine';
+
+const team = analyzePenta([
+  calculateHumanDesign('1990-06-15', 14.5, -4),
+  calculateHumanDesign('1988-11-02', 9.25, 0),
+  calculateHumanDesign('1984-02-11', 13.5, -7)
+], ['Ana', 'Ben', 'Chloe']);
+
+console.log(team.groupType); // Manifesting Generator
+console.log(team.missingRoles.map(r =&gt; r.role)); // [ 'Director' ]</code></pre>
+<div class="table"><table data-returns="analyzePenta">
+  <thead><tr><th>Field</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>members</code>, <code>groupType</code>, <code>groupCenters</code>, <code>groupChannels</code></td><td>Who is in the group, and its combined definition</td></tr>
+    <tr><td><code>roles.throat</code>, <code>filledRoles</code>, <code>missingRoles</code></td><td>One role for each center</td></tr>
+    <tr><td><code>electromagnetics</code>, <code>circuitBalance</code>, <code>recommendations</code></td><td>Channels completed between members, circuit counts and suggestions</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="sidereal">Sidereal zodiac</h2>
+<p><code>calculateAstrology</code>, <code>calculateHumanDesign</code>, <code>calculateFullProfile</code> and <code>calculateTimingWindows</code> are tropical unless you pass <code>frame: 'sidereal'</code> with an <code>ayanamsa</code>. There is no default ayanamsa: leaving it out throws <code>RangeError</code>.</p>
+<pre><code class="js">import { calculateHumanDesign } from 'natalengine';
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4, {
+  frame: 'sidereal',
+  ayanamsa: 'true-sidereal-midpoint'
+});
+
+console.log(hd.type.name, hd.meta.frame.offsetDeg);
+// Manifesting Generator 31.1482</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>'lahiri'</code></td><td>Chitrapaksha, the usual Vedic choice</td></tr>
+    <tr><td><code>'fagan-bradley'</code></td><td>The usual Western sidereal choice</td></tr>
+    <tr><td><code>'true-sidereal-midpoint'</code></td><td>As used by Mastering the Zodiac</td></tr>
+    <tr><td><code>24.1</code></td><td>Any number: a fixed offset in degrees</td></tr>
+    <tr><td><code>{ valueAtEpochDeg, ratePerYearArcsec }</code></td><td>Your own, precessing from J2000</td></tr>
+  </tbody>
+</table></div>
+<p><code>ayanamsaOffset(ayanamsa, julianDay)</code> gives the offset and <code>toFrame(longitude, offset)</code> applies it. The ids are in <code>AYANAMSAS</code> and <code>VALID_AYANAMSA_IDS</code>. <code>resolveFrame</code> builds the <code>meta.frame</code> object, and <code>calculateLahiriAyanamsa(julianDay)</code> is a shortcut for Lahiri.</p>
+
+<h2 id="render">SVG drawing</h2>
+<p>These return an SVG string and need no DOM, so they work on a server.</p>
+<pre><code class="js">import { calculateHumanDesign, renderBodygraphSVG } from 'natalengine';
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+const svg = renderBodygraphSVG(hd, { theme: 'light', planetColumns: true });
+
+console.log(svg.startsWith('&lt;svg')); // true</code></pre>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>theme</code>, <code>themeOverrides</code></td><td><code>'light'</code> (default) or <code>'dark'</code>, and colors to change. <code>BODYGRAPH_THEMES</code> has the full list</td></tr>
+    <tr><td><code>gateNumbers</code></td><td>Default <code>true</code></td></tr>
+    <tr><td><code>planetColumns</code></td><td>Add the Design and Personality columns. Default <code>false</code></td></tr>
+    <tr><td><code>fontFamily</code>, <code>id</code></td><td>Set a different <code>id</code> for each drawing on one page</td></tr>
+  </tbody>
+</table></div>
+<p>Gate shapes carry <code>data-gate</code> and centers <code>data-center</code>, so you can add your own clicks and tooltips. <code>renderChartCardSVG(hd, options)</code> draws a 1200×630 share card and <code>renderStoryCardSVG(hd, options)</code> a 1080×1920 one, or 1080×1080 with <code>format: 'square'</code>. Both take <code>name</code>, <code>theme</code> and <code>footer</code>; the footer reads openhumandesign.com unless you set it.</p>
+
+<h2 id="more">Everything else</h2>
+<div class="table"><table>
+  <thead><tr><th>Import</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>calculateBirthPositions</code>, <code>getZodiacSign</code></td><td>Raw longitudes for all bodies from <code>(year, month, day, hour, timezone, latitude, longitude)</code>, and a longitude's sign</td></tr>
+    <tr><td><code>longitudeToGate</code>, <code>longitudeToLine</code>, <code>longitudeToColor</code>, <code>longitudeToTone</code>, <code>longitudeToBase</code>, <code>determineDefinitionType</code></td><td>Human Design wheel math</td></tr>
+    <tr><td><code>getCodonRing</code>, <code>getProgrammingPartner</code>, <code>CODON_RINGS</code>, <code>PROGRAMMING_PARTNERS</code></td><td>Gene Keys structure by key number</td></tr>
+    <tr><td><code>getRashi</code>, <code>getNakshatra</code>, <code>calculateVimshottariSubPeriods</code>, <code>RASHIS</code>, <code>NAKSHATRAS</code>, <code>DASHA_ORDER</code>, <code>DASHA_YEARS</code></td><td>Vedic lookups from a sidereal longitude</td></tr>
+    <tr><td><code>GATES</code>, <code>GATE_ORDER</code>, <code>CHANNELS</code>, <code>CENTERS</code>, <code>TYPES</code>, <code>PROFILES</code>, <code>AUTHORITIES</code>, <code>CIRCUIT_GROUPS</code>, <code>LINE_NAMES</code></td><td>Human Design tables</td></tr>
+    <tr><td><code>GATE_DESCRIPTIONS</code>, <code>LINE_DESCRIPTIONS</code>, <code>CHANNEL_DESCRIPTIONS</code>, <code>HEXAGRAM_DESCRIPTIONS</code>, <code>GENE_KEY_DESCRIPTIONS</code></td><td>Descriptive text</td></tr>
+    <tr><td><code>GENE_KEY_SPECTRUM</code>, <code>CODON_RING_LABELS</code>, <code>GENE_KEYS_LABELS_CREDIT</code></td><td>Gene Keys words, not MIT licensed; see <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">NOTICE</a></td></tr>
+    <tr><td><code>ACG_PLANET_INFO</code>, <code>ACG_ANGLE_INFO</code>, <code>TRANSIT_PLANETS</code>, <code>TRANSIT_ASPECTS</code>, <code>PROFILE_SYSTEMS</code>, <code>WOVEN_PLANETS</code></td><td>Names and defaults the calculators use</td></tr>
+    <tr><td><code>saveProfile</code>, <code>getProfiles</code>, <code>getProfile</code>, <code>renameProfile</code>, <code>deleteProfile</code>, <code>clearAllProfiles</code>, <code>exportProfiles</code>, <code>importProfiles</code></td><td>Birth details kept in the browser's <code>localStorage</code>. Browser only</td></tr>
+    <tr><td><code>parseDateComponents</code>, <code>daysBetween</code>, <code>validateUtcOffset</code></td><td>Small helpers</td></tr>
+  </tbody>
+</table></div>
+<p>To load less, import one part: <code>natalengine/astrology</code>, <code>natalengine/vedic</code>, <code>natalengine/humandesign</code>, <code>natalengine/astrocartography</code>, <code>natalengine/profile</code>, <code>natalengine/timing</code>, <code>natalengine/render</code> and others listed in <a href="https://github.com/Unforced-Dev/natalengine/blob/main/package.json">package.json</a>.</p>
+<pre><code class="js">import calculateVedic from 'natalengine/vedic';
+
+console.log(calculateVedic('1990-06-15', 14.5, -4).moonSign.nakshatra.name);
+// Purva Bhadrapada</code></pre>
+
+<h2 id="accuracy">Accuracy</h2>
+<ul>
+  <li><strong>Planets.</strong> <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a> (VSOP87), about 1 arcminute.</li>
+  <li><strong>Ascendant, Midheaven and Placidus cusps.</strong> Within 1 arcsecond of Swiss Ephemeris over 3,600 cusps, 1900 to 2050.</li>
+  <li><strong>True lunar node.</strong> Median 4 arcseconds from Swiss Ephemeris, 17 at worst, over 2,000 moments.</li>
+  <li><strong>Human Design.</strong> The Design moment is within 0.001 arcsecond of 88°. All 104 gate and line activations match Jovian Archive's charts for four public figures.</li>
+</ul>
+<h3>Known limits</h3>
+<ul>
+  <li>Color, tone and base are very fine steps: one tone is 1.6 arcminutes. In about 4% of charts at least one determination, environment or perspective arrow differs from Swiss Ephemeris.</li>
+  <li>The Moon moves a degree in about two hours and the Ascendant a degree in about four minutes, so a rough birth time matters far more than any figure above.</li>
+  <li>For future dates, the Earth's rotation can only be estimated.</li>
+</ul>
+<p>Methods and full results: <a href="https://github.com/Unforced-Dev/natalengine/blob/main/ACCURACY.md">ACCURACY.md</a>.</p>
+</div>
+</main>
+<footer>
+  <p>Want your chart? <a href="https://openbirthchart.com">openbirthchart.com</a>. The code is on <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a> under the MIT License; optional Gene Keys words are not, see <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">NOTICE</a>.</p>
+</footer>
+</body>
+</html>

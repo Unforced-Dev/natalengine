@@ -1,10 +1,10 @@
-# NatalEngine
+# natalengine
 
-Birth chart calculation engine for Western Astrology, Human Design, and Gene Keys.
+Birth charts for JavaScript. Give it a birth date, time and place; it returns Western and Vedic astrology, Human Design, Gene Keys and astrocartography as plain objects. It calculates on your machine, in Node or the browser. An MCP server for AI assistants is included.
 
-Returns clean, structured data for apps and AI integrations. No interpretation, just the facts.
+**Want your chart?** [openbirthchart.com](https://openbirthchart.com) makes it for you, no code needed.
 
-[Open Birth Chart](https://openbirthchart.com) is an app built on natalengine.
+**Docs:** [natalengine.com](https://natalengine.com) · [API reference](https://natalengine.com/docs.html) · [MCP server](https://natalengine.com/mcp.html)
 
 ## Install
 
@@ -12,313 +12,140 @@ Returns clean, structured data for apps and AI integrations. No interpretation, 
 npm install natalengine
 ```
 
-## Quick Start
+ES modules only. Node 20 or later, or a browser bundler.
 
-```javascript
+## Quick start
+
+Someone born in New York on June 15, 1990 at 2:30 in the afternoon, when the clocks were on UTC-4:
+
+```js
 import {
   calculateAstrology,
+  calculateVedic,
   calculateHumanDesign,
   calculateGeneKeys
 } from 'natalengine';
 
-// Western Astrology
-const astro = calculateAstrology('1990-06-15', 14.5, -5, 40.7128, -74.0060);
-console.log(astro.sun.sign.name);        // "Gemini"
-console.log(astro.moon.sign.name);       // "Pisces"
-console.log(astro.rising.sign.name);     // "Libra"
-console.log(astro.planets.venus.degree); // "19°08'41\""
+// date, decimal hour, UTC offset, latitude, longitude
+const birth = ['1990-06-15', 14.5, -4, 40.7128, -74.0060];
 
-// Human Design
-const hd = calculateHumanDesign('1990-06-15', 14.5, -5);
-console.log(hd.type.name);               // "Manifestor"
-console.log(hd.authority.name);          // "Emotional Authority"
-console.log(hd.profile.numbers);         // "2/5"
-console.log(hd.channels);                // [{ gates: [12, 22], name: "..." }]
+const astro = calculateAstrology(...birth);
+console.log(astro.bigThree);
+// ♊ Gemini Sun, ♓ Pisces Moon, ♎ Libra Rising
 
-// Gene Keys (structural by default; pass { labels: true } for optional credited spectrum labels)
+const vedic = calculateVedic(...birth);
+console.log(vedic.moonSign.summary);
+// Moon in Kumbha (Aquarius), Purva Bhadrapada Nakshatra
+
+const hd = calculateHumanDesign('1990-06-15', 14.5, -4);
+console.log(hd.type.name, hd.profile.numbers); // Manifestor 2/5
+
 const gk = calculateGeneKeys(hd);
-console.log(gk.activationSequence.lifeWork.keyLine);            // "12.2"
-console.log(gk.activationSequence.lifeWork.programmingPartner); // 11
-console.log(gk.activationSequence.lifeWork.codonRing.aminoAcid);// "Stop (terminator)"
-console.log(gk.pathways.length, gk.spokes.length);              // 11, 3
-
-// Optional credited Gene Keys labels (© Richard Rudd / Gene Keys Publishing Ltd — see NOTICE)
-const gkLabeled = calculateGeneKeys(hd, { labels: true });
-console.log(gkLabeled.activationSequence.lifeWork.gift);        // "Discrimination"
+console.log(gk.activationSequence.lifeWork.keyLine); // 12.2
 ```
 
-## API
+### Get the UTC offset right
 
-### calculateAstrology(birthDate, birthHour, timezone, latitude?, longitude?, options?)
+A wrong offset is the most common cause of a wrong chart. Use the one in force at the birth, daylight saving included. Look it up from the place's time zone; don't work it out from longitude.
 
-Returns Western natal chart data, including Whole Sign or Placidus house cusps and planet-in-house placements when location is provided.
+```js
+import { searchPlaces, resolveUtcOffset } from 'natalengine';
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| birthDate | string | `YYYY-MM-DD` format |
-| birthHour | number | Decimal hours (14.5 = 2:30 PM) |
-| timezone | number | UTC offset (-5 for EST) |
-| latitude | number | Optional. Required for accurate Rising sign & houses |
-| longitude | number | Optional. Required for accurate Rising sign & houses |
-| options | object | Optional `{ houseSystem: 'whole-sign' \| 'placidus' }` (defaults to `'whole-sign'`; polar latitudes fall back cleanly to `'whole-sign'` with `fallbackReason: 'polar-latitude'`, or `'no-convergence'` if the solver ever fails) |
-
-**Returns:**
-
-```javascript
-{
-  sun: { sign, degree, longitude },
-  moon: { sign, degree, longitude },
-  rising: { sign, degree, longitude, accurate },
-  planets: {
-    mercury: { sign, degree, longitude },
-    venus: { sign, degree, longitude },
-    mars: { sign, degree, longitude },
-    jupiter: { sign, degree, longitude },
-    saturn: { sign, degree, longitude },
-    uranus: { sign, degree, longitude },
-    neptune: { sign, degree, longitude },
-    pluto: { sign, degree, longitude }
-  },
-  nodes: {
-    north: { sign, degree, longitude },
-    south: { sign, degree, longitude }
-  },
-  midheaven: { sign, degree, longitude },
-  houses: {
-    system: "whole-sign" | "placidus",
-    ascendant: { longitude, sign, degree },
-    midheaven: { longitude, sign, degree },
-    descendant: { longitude, sign, degree },
-    imumCoeli: { longitude, sign, degree },
-    cusps: [{ house: 1, longitude, sign, degree }, /* ... 12 items */]
-  },
-  aspects: [
-    { planet1, planet2, aspect, orb, applying }
-  ],
-  balance: {
-    elements: { fire, earth, air, water },
-    modalities: { cardinal, fixed, mutable },
-    dominantElement,
-    dominantModality
-  }
-}
+const [place] = await searchPlaces('Denver'); // Open-Meteo, no key
+console.log(place.latitude, place.longitude, place.timezone);
+// 39.73915 -104.9847 America/Denver
+console.log(resolveUtcOffset('1990-06-15', '14:30', place.timezone)); // -6
 ```
 
-### calculateHumanDesign(birthDate, birthHour, timezone, options?)
+Offsets outside -12 to +14 throw `RangeError`. Dates, hours and coordinates are not checked, so validate user input first.
 
-Returns Human Design chart data. `options.nodeType` selects `'true'` (default,
-the dominant HD convention) or `'mean'` lunar nodes.
+## What it calculates
 
-Every activation includes the full substructure — `gate`, `line`, `color`,
-`tone`, `base`, and the raw `longitude` — so apps can build Variable/PHS
-features or re-derive anything.
+| System | Functions | What you get |
+|---|---|---|
+| Western astrology | `calculateAstrology`, `calculateHouses` | Signs, degrees, Whole Sign or Placidus houses, aspects, element and modality balance |
+| Vedic (Jyotish) | `calculateVedic` | Rashis, nakshatras and padas, whole-sign houses, Vimshottari dasha, Lahiri ayanamsa |
+| Human Design | `calculateHumanDesign` | Type, strategy, authority, profile, centers, gates down to base, channels, variable, incarnation cross |
+| Gene Keys | `calculateGeneKeys` | Activation, Venus and Pearl sequences: keys, lines, pathways, codon rings |
+| Astrocartography | `calculateAstroCartography`, `getLocationReport` | Planet lines around the world, where they cross, and which are near a place |
+| All of them | `calculateFullProfile` | Every system in one call, with each planet read across them |
+| Transits and timing | `calculateAstrologyTransits`, `calculateHDTransits`, `calculateTimingWindows` | Transits to a birth chart, and windows with entry, exact and exit dates |
+| Two people or a team | `compareAstrology`, `compareVedic`, `compareHumanDesign`, `compareGeneKeys`, `compareCharts`, `analyzePenta` | Synastry, Ashtakoota, connection charts, Penta |
+| Drawing | `renderBodygraphSVG`, `renderChartCardSVG`, `renderStoryCardSVG` | SVG strings, no DOM needed |
 
-**Returns:**
+Astrology and Human Design are tropical by default. For a sidereal zodiac pass `{ frame: 'sidereal', ayanamsa: 'lahiri' }` (or `'fagan-bradley'`, `'true-sidereal-midpoint'`, or your own).
 
-```javascript
-{
-  type: { name, strategy, authority, notSelf, signature },
-  authority: { name, description },
-  profile: { numbers, name, theme },
-  definition: "No Definition" | "Single Definition" | "Split Definition" | "Triple Split Definition" | "Quadruple Split Definition",
-  incarnationCross: { name, gates, theme },
-  centers: {
-    defined: [{ name, theme, biological }],
-    undefined: [{ name, theme, biological }],
-    definedNames: ["Sacral", "Throat", ...],
-    undefinedNames: ["Head", "Ajna", ...]
-  },
-  gates: {
-    personality: { sun, earth, moon, northNode, southNode, mercury, venus, mars, jupiter, saturn, uranus, neptune, pluto },
-    design: { sun, earth, moon, northNode, southNode, mercury, venus, mars, jupiter, saturn, uranus, neptune, pluto },
-    all: [1, 2, 3, ...]
-  },
-  channels: [{ gates, name, centers, circuit, subcircuit }],
-  circuitAnalysis: { individual, tribal, collective, integration, dominant },
-  variable: {
-    determination: { arrow, color, tone, name, description, cognition },
-    environment:   { arrow, color, tone, name, description },
-    motivation:    { arrow, color, tone, name, description },
-    perspective:   { arrow, color, tone, name, description },
-    notation: "RR LR"  // [Determination, Environment | Motivation, Perspective]
-  },
-  meta: { birthDate, birthHour, timezone, nodeType, ephemeris, designSolarArc },
-  positions: {
-    personality: { date, sun, earth, moon, ... },     // Raw planetary data at birth
-    design: { date, dateTime, sun, earth, moon, ... } // Raw data at exactly 88° solar arc before
-  }
-}
+Arguments, options and return fields are in the [API reference](https://natalengine.com/docs.html) (source: [`site/docs.html`](./site/docs.html)).
+
+## MCP server
+
+In Claude Code:
+
+```bash
+claude mcp add natalengine -- npx -y -p natalengine natalengine-mcp
 ```
 
-### calculateGeneKeys(humanDesignData, options?)
-
-Returns a structural Gene Keys profile across the three sequences (credited to Gene Keys® by Richard Rudd, https://genekeys.com).
-
-By default (`{ labels: false }`), returns only structural data: key numbers, lines, wheel-opposite `programmingPartner`, biochemical amino-acid `codonRing` (`{ id, aminoAcid, gates }`), all 11 `pathways`, 3 dashed Pearl `spokes`, `spheres` map, `aliases: { core: 'vocation', brand: 'lifeWork' }`, and `url` links to `https://genekeys.com/gene-key-N/`.
-
-Pass `{ labels: true }` to opt into Richard Rudd's 192 Shadow/Gift/Siddhi keywords and 21 Codon Ring names (excluded from MIT relicensing — see `NOTICE`).
-
-**Returns:**
-
-```javascript
-{
-  activationSequence: {
-    lifeWork: { key, line, keyLine, sphere, programmingPartner, codonRing, url /* + shadow, gift, siddhi, spectrum when labels: true */ },
-    evolution: { ... },
-    radiance: { ... },
-    purpose: { ... }
-  },
-  venusSequence: { attraction, iq, eq, sq },
-  pearlSequence: { vocation, culture, pearl },
-  core: { ... },       // Same key as vocation (Design Mars)
-  brand: { ... },      // Same key as lifeWork (Personality Sun)
-  spheres: { ... },    // All 13 sphere ids
-  aliases: { core: "vocation", brand: "lifeWork" },
-  pathways: [ /* 11 pathway objects with id, sequence, from, to, fromKey, toKey, style, via? */ ],
-  spokes: [ /* 3 Pearl dashed spokes */ ],
-  allKeys: [ /* 11 spheres */ ],
-  meta: { frame, labels: false },
-  summary: "Life's Work: 12.2, Evolution: ..."
-}
-```
-
-### Timezone & geocoding (accurate birth data)
-
-The largest real-world error source in birth charts is timezone handling —
-historical DST, wartime time, half-hour zones. Never estimate offsets from
-longitude. NatalEngine ships the accurate path:
-
-```javascript
-import { searchPlaces, resolveUtcOffset, formatUtcOffset } from 'natalengine';
-
-const places = await searchPlaces('Denver');     // Open-Meteo geocoding, no key
-// → [{ name, label, latitude, longitude, timezone: 'America/Denver', ... }]
-
-const offset = resolveUtcOffset('1944-06-15', '12:00', 'Europe/London');
-// → 2 (British Double Summer Time — full IANA history via the Intl API)
-
-const hd = calculateHumanDesign('1944-06-15', 12, offset);
-```
-
-### Multi-System Woven Profile & Astrological Transits (1.7.0+)
-
-```javascript
-import {
-  calculateFullProfile,
-  calculateAstrology,
-  calculateAstrologyTransits,
-  calculateHouses,
-  getHouseForLongitude
-} from 'natalengine';
-
-// Unified woven profile across Human Design, Gene Keys, Tropical, Sidereal, Astrocartography
-const profile = calculateFullProfile('1961-08-04', 19.4, -10, 21.3069, -157.8583, {
-  houseSystem: 'placidus'
-});
-console.log(profile.woven.summary);
-console.log(profile.woven.planets.sun);
-
-// Western astrological transits (Tropical + optional Lahiri Sidereal)
-const natal = calculateAstrology('1961-08-04', 19.4, -10, 21.3069, -157.8583, { houseSystem: 'whole-sign' });
-const transits = calculateAstrologyTransits(natal, '2026-08-04', 0, { includeSidereal: true });
-console.log(transits.aspects[0]);
-```
-
-### Human Design extras
-
-```javascript
-import { calculateHDTransits, compareHumanDesign, analyzePenta } from 'natalengine';
-
-const transits = calculateHDTransits(hd, '2026-06-04'); // transit overlay + channel completions
-const connection = compareHumanDesign(hdA, hdB);        // electromagnetic/dominance/compromise/companionship
-const team = analyzePenta([hdA, hdB, hdC], names);      // group/Penta analysis
-```
-
-## MCP Server (AI Integration)
-
-NatalEngine includes an MCP server for Claude and other AI assistants.
-
-### Usage with Claude Code
-
-Add to your Claude Code settings (`~/.claude/settings.json`):
+For Claude Desktop, a project's `.mcp.json`, and most other MCP clients:
 
 ```json
 {
   "mcpServers": {
     "natalengine": {
       "command": "npx",
-      "args": ["natalengine-mcp"]
+      "args": ["-y", "-p", "natalengine", "natalengine-mcp"]
     }
   }
 }
 ```
 
-Then ask Claude:
-> "Calculate my birth chart for June 15, 1990 at 2:30 PM in New York"
+Then ask: "Calculate a birth chart for June 15, 1990 at 2:30 pm in New York, UTC-4."
 
-### Sidereal Frames, Timing Cycles & Cross-System Bonds (1.8.0+)
+Always give the UTC offset (`timezone`). Without it the server estimates one that ignores daylight saving, or assumes UTC. A `location` name is sent to OpenStreetMap's Nominatim to find coordinates; everything else is calculated locally.
 
-```javascript
-import {
-  calculateHumanDesign,
-  calculateFullProfile,
-  calculateTimingWindows,
-  compareVedic
-} from 'natalengine';
+### Tools
 
-// Sidereal Human Design / Astrology (explicit ayanamsa required when frame === 'sidereal')
-const sidHD = calculateHumanDesign('1985-06-15', 14.5, -6, {
-  frame: 'sidereal',
-  ayanamsa: 'true-sidereal-midpoint' // 'lahiri' | 'fagan-bradley' | 'true-sidereal-midpoint' | number | { valueAtEpochDeg, ratePerYearArcsec }
-});
-console.log(sidHD.meta.frame); // { zodiac: 'sidereal', ayanamsa: 'true-sidereal-midpoint', offsetDeg: 31.0784, ... }
+| Tool | What it does |
+|---|---|
+| `calculate_natal_chart` | Western, Vedic, Human Design and Gene Keys charts together |
+| `calculate_full_profile` | The same plus astrocartography, with each planet read across all systems |
+| `calculate_astrology` | Western chart with houses and aspects |
+| `calculate_vedic` | Vedic chart with nakshatras and Vimshottari dasha |
+| `calculate_human_design` | Type, authority, profile, centers, gates, channels and variable |
+| `calculate_gene_keys` | Activation, Venus and Pearl sequences |
+| `calculate_astro_cartography` | Planet lines around the world and where they cross |
+| `get_location_astro_report` | Lines near one place |
+| `calculate_astrology_transits` | Transits to a birth chart on a date |
+| `calculate_hd_transits` | Gates and channels a date adds to a Human Design chart |
+| `get_timing_windows` | Transit windows, dasha periods and Human Design transits around a date |
+| `compare_bonds` | Two people across all four chart systems |
+| `compare_charts` | Two people across astrology, Human Design and Gene Keys |
+| `compare_astrology` | Synastry between two charts |
+| `compare_human_design` | Human Design connection chart |
+| `compare_gene_keys` | Shared keys and programming partners |
+| `analyze_team` | Human Design for a group of 2 to 9 |
+| `get_planetary_positions` | Raw longitudes |
 
-// Timing Cycles Engine (transit arcs with retrograde multi-hits + Maha/Antar/Pratyantar Dasha + HD transits + convergence)
-const timing = calculateTimingWindows('1990-06-15', 14.5, -5, 40.7128, -74.006, {
-  targetDate: '2026-06-15',
-  windowDaysBefore: 45, // 0 to 730
-  windowDaysAfter: 90,  // 0 to 730
-  orb: 2.0
-});
-console.log(timing.summary, timing.transitArcs[0], timing.dasha, timing.convergence);
-```
-
-The scan stops 365 days outside the window. An arc still in orb there is open-ended: `startDate` or `endDate` is `null`, `startOpen` or `endOpen` is `true`, and `durationDays` is `null`. `exactDates` and `orbDeg` then cover only the scanned part. If no exact hit was found in it, `peakDate` is `null`, `phase` is never `'peak'`, and `transitHouse` is the house on the target date (`null` if the arc is not active then).
-
-### Available Tools
-
-| Tool | Description |
-|------|-------------|
-| `calculate_full_profile` | Unified woven multi-system profile (`detail`: `'compact' \| 'standard' \| 'full'`, `frame`/`ayanamsa`, `gene_keys_labels` opt-in) |
-| `get_timing_windows` | Multi-month transit arcs (entry/peak/retrograde/exit), Maha/Antar/Pratyantar Dasha, HD sky/electromagnetic transits, convergence (`detail` supported; `window_days_before`/`window_days_after` 0 to 730) |
-| `compare_bonds` | Cross-system relationship bond comparison (HD composite + electromagnetic, GK programming partners & rings, Astrology synastry, Vedic Ashtakoota 36-pt; `detail` supported) |
-| `calculate_natal_chart` | Complete profile (Astrology, Vedic, Human Design, Gene Keys) with `frame`/`ayanamsa` |
-| `calculate_astrology` | Natal astrology chart (Tropical or Sidereal frame) with Whole Sign or Placidus houses |
-| `calculate_astrology_transits` | Tropical (+ optional Sidereal) transit aspects, orbs, exactness, applying/separating, transit houses |
-| `calculate_vedic` | Sidereal / Vedic (Jyotish) chart with Lahiri ayanamsa, Nakshatras, Vimshottari Dasha |
-| `calculate_human_design` | Human Design chart (`frame`/`ayanamsa`) |
-| `calculate_gene_keys` | Structural Gene Keys profile across the three sequences (`frame`/`ayanamsa`, `labels: false` default) |
-| `calculate_astro_cartography` | Global MC/IC/ASC/DSC planetary lines (frame-independent) and their exact crossings (parans) |
-| `get_location_astro_report` | Active astrocartography lines & parans for a specific place |
-| `calculate_hd_transits` | Human Design gate/channel transit overlay |
-| `analyze_team` | Human Design Penta / group analysis |
-| `get_planetary_positions` | Raw planetary longitudes |
+`detail: 'compact'` keeps the output of `calculate_full_profile`, `get_timing_windows` and `compare_bonds` small.
 
 ## Accuracy
 
-- Planetary positions: VSOP87 via [astronomy-engine](https://github.com/cosinekitty/astronomy)
-- Accuracy: ±1 arcminute
-- Ascendant: Calculated from local sidereal time
-- Human Design: 88° solar arc for design calculation
+- Planets: [astronomy-engine](https://github.com/cosinekitty/astronomy) (VSOP87), about 1 arcminute.
+- House cusps: within 1 arcsecond of Swiss Ephemeris on 300 charts, 1900 to 2050.
+- True lunar node: within 17 arcseconds of Swiss Ephemeris at 2,000 moments, 1900 to 2050.
+- Human Design: all 104 published activations match for four reference charts.
 
-## What's Included
+Methods and known limits: [ACCURACY.md](./ACCURACY.md).
 
-| System | Data |
-|--------|------|
-| **Astrology** | Sun, Moon, Rising, all planets, nodes, midheaven, aspects, elements, modalities |
-| **Human Design** | Type, Strategy, Authority, Profile, Definition, Centers, Gates (13 planets × 2 with line/color/tone/base), Channels with circuitry, Incarnation Cross (192 named), Variable (4 arrows / PHS), Transits, Connection charts, Penta |
-| **Gene Keys** | Three sequences (11 pathways, 3 Pearl spokes, wheel-derived programming partners, 21 amino-acid codon rings); optional credited spectrum labels via `{ labels: true }` |
+## Development
 
-## License & Notice
+```bash
+npm test          # library, MCP server, and every example in the docs
+npm run dev       # docs site (site/)
+npm run build     # docs site to dist/
+```
 
-MIT for all code, astronomy, and structural math. Optional Gene Keys terminology (`src/data/gene-key-labels.js`) is credited to Richard Rudd / Gene Keys Publishing Ltd and excluded from MIT relicensing — see [NOTICE](./NOTICE). Bodygraph geometry comes from [hdkit](https://github.com/jdempcy/hdkit) (MIT, © 2023 Jonah Dempcy).
+Changes are in the [changelog](./CHANGELOG.md).
+
+## License
+
+[MIT](./LICENSE) for the code, astronomy and structural math. The optional Gene Keys words (`src/data/gene-key-labels.js`, off unless you pass `{ labels: true }`) belong to Richard Rudd / Gene Keys Publishing Ltd and are not covered; see [NOTICE](./NOTICE). Bodygraph geometry comes from [hdkit](https://github.com/jdempcy/hdkit) (MIT, © 2023 Jonah Dempcy).

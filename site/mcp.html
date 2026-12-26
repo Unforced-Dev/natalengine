@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP server: natalengine</title>
+  <meta name="description" content="Let Claude and other AI assistants calculate birth charts with the natalengine MCP server.">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2212%22 fill=%22none%22 stroke=%22%23b87333%22 stroke-width=%223%22/><circle cx=%2216%22 cy=%2216%22 r=%224%22 fill=%22%23b87333%22/></svg>">
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Site">
+    <a href="./" class="home">natalengine</a>
+    <a href="docs.html">API</a>
+    <a href="mcp.html" aria-current="page">MCP</a>
+    <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a>
+  </nav>
+</header>
+<main>
+<h1>MCP server</h1>
+<p class="lead">natalengine includes a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server, so an AI assistant can calculate charts instead of guessing them.</p>
+
+<h2 id="setup">Set it up</h2>
+<p>You need Node 20 or later. In Claude Code, run:</p>
+<pre><code class="sh">claude mcp add natalengine -- npx -y -p natalengine natalengine-mcp</code></pre>
+<p>For Claude Desktop (<code>claude_desktop_config.json</code>), a project's <code>.mcp.json</code>, and most other MCP clients, add:</p>
+<pre><code class="json">{
+  "mcpServers": {
+    "natalengine": {
+      "command": "npx",
+      "args": ["-y", "-p", "natalengine", "natalengine-mcp"]
+    }
+  }
+}</code></pre>
+<p>Restart the client, then ask:</p>
+<ul>
+  <li>What is my Human Design type? I was born March 21, 1985 at 6:00 am in Los Angeles, UTC-8.</li>
+  <li>Calculate a birth chart for June 15, 1990 at 2:30 pm in New York, UTC-4.</li>
+</ul>
+
+<h2 id="offset">Always give the UTC offset</h2>
+<p>Pass <code>timezone</code>, the offset in force at the birth with daylight saving included. Without it the chart can be an hour or more off:</p>
+<ul>
+  <li>Tools that take a birth <code>location</code> or coordinates estimate the offset, mostly from longitude, and ignore daylight saving.</li>
+  <li><code>calculate_human_design</code>, <code>calculate_gene_keys</code>, <code>calculate_hd_transits</code>, <code>analyze_team</code>, <code>calculate_astro_cartography</code> and <code>get_location_astro_report</code> assume UTC.</li>
+</ul>
+
+<h2 id="tools">Tools</h2>
+<div class="table"><table id="tools">
+  <thead><tr><th>Tool</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>calculate_natal_chart</code></td><td>Western, Vedic, Human Design and Gene Keys charts together</td></tr>
+    <tr><td><code>calculate_full_profile</code></td><td>The same plus astrocartography, with each planet read across all systems</td></tr>
+    <tr><td><code>calculate_astrology</code></td><td>Western chart with houses and aspects</td></tr>
+    <tr><td><code>calculate_vedic</code></td><td>Vedic chart with nakshatras and Vimshottari dasha</td></tr>
+    <tr><td><code>calculate_human_design</code></td><td>Type, authority, profile, centers, gates, channels and variable</td></tr>
+    <tr><td><code>calculate_gene_keys</code></td><td>Activation, Venus and Pearl sequences</td></tr>
+    <tr><td><code>calculate_astro_cartography</code></td><td>Planet lines around the world and where they cross</td></tr>
+    <tr><td><code>get_location_astro_report</code></td><td>Lines near one place</td></tr>
+    <tr><td><code>calculate_astrology_transits</code></td><td>Transits to a birth chart on a date</td></tr>
+    <tr><td><code>calculate_hd_transits</code></td><td>Gates and channels a date adds to a Human Design chart</td></tr>
+    <tr><td><code>get_timing_windows</code></td><td>Transit windows, dasha periods and Human Design transits around a date</td></tr>
+    <tr><td><code>compare_bonds</code></td><td>Two people across all four chart systems</td></tr>
+    <tr><td><code>compare_charts</code></td><td>Two people across astrology, Human Design and Gene Keys</td></tr>
+    <tr><td><code>compare_astrology</code></td><td>Synastry between two charts</td></tr>
+    <tr><td><code>compare_human_design</code></td><td>Human Design connection chart</td></tr>
+    <tr><td><code>compare_gene_keys</code></td><td>Shared keys and programming partners</td></tr>
+    <tr><td><code>analyze_team</code></td><td>Human Design for a group of 2 to 9</td></tr>
+    <tr><td><code>get_planetary_positions</code></td><td>Raw longitudes</td></tr>
+  </tbody>
+</table></div>
+<p>Every tool takes <code>birth_date</code> as <code>YYYY-MM-DD</code> and <code>birth_time</code> as 24-hour <code>HH:MM</code>, noon if left out. Tools for two people or a team take one set for each person. Some useful extras:</p>
+<ul>
+  <li><code>detail</code>: <code>compact</code>, <code>standard</code> or <code>full</code>, on <code>calculate_full_profile</code>, <code>get_timing_windows</code> and <code>compare_bonds</code>. Compact saves context.</li>
+  <li><code>house_system</code>: <code>whole-sign</code> or <code>placidus</code>.</li>
+  <li><code>frame</code> and <code>ayanamsa</code>: a <a href="docs.html#sidereal">sidereal zodiac</a>.</li>
+  <li><code>labels</code>: <code>true</code> adds the Shadow, Gift and Siddhi words, which are <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">not MIT licensed</a>. On <code>calculate_full_profile</code> it is <code>gene_keys_labels</code>.</li>
+</ul>
+
+<h2 id="privacy">What leaves your machine</h2>
+<p>The server calculates locally. The one network call is for <code>location</code>: the place name goes to OpenStreetMap's Nominatim to find coordinates. Give <code>latitude</code> and <code>longitude</code> instead and the server sends nothing. Your assistant still sees what you type and what the tools return.</p>
+
+<h2 id="trouble">If it doesn't connect</h2>
+<p>Run the server by hand. It should print <code>NatalEngine MCP Server running on stdio</code> and wait; press Ctrl+C to stop.</p>
+<pre><code class="sh">npx -y -p natalengine natalengine-mcp</code></pre>
+</main>
+<footer>
+  <p>Want your chart? <a href="https://openbirthchart.com">openbirthchart.com</a>. The code is on <a href="https://github.com/Unforced-Dev/natalengine">GitHub</a> under the MIT License; optional Gene Keys words are not, see <a href="https://github.com/Unforced-Dev/natalengine/blob/main/NOTICE">NOTICE</a>.</p>
+</footer>
+</body>
+</html>
